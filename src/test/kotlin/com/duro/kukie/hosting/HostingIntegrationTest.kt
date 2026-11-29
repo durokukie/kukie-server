@@ -318,6 +318,22 @@ class HostingIntegrationTest : IntegrationTest() {
     }
 
     @Test
+    fun `시작 명령을 찾지 못한 배포도 AI 로 분석한다`() {
+        // given
+        val member = linkedUser()
+        putApp("shop")
+        putDeployment("shop", GENERATION, ANALYZED, phase = "failed", failure = """{ "code": "no_start", "message": "no start command" }""")
+
+        // when & then
+        mockMvc.post("/hosting/apps/shop/deployments/$ANALYZED/analysis") {
+            authorization(member.accessToken)
+        }.andExpect {
+            status { isOk() }
+        }
+        analyzer.prompts.single().contains("no_start") shouldBe true
+    }
+
+    @Test
     fun `규칙이 원인을 알려 주는 실패나 성공한 배포는 AI 로 분석하지 않는다`() {
         // given
         val member = linkedUser()

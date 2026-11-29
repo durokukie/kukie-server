@@ -55,7 +55,7 @@ class AnalyzeHostingFailureService(
         private const val FAILED = "failed"
 
         // 나머지 실패는 규칙이 원인과 고칠 방법을 이미 알려 주거나 Kukie 쪽 문제다
-        private val ANALYZABLE = setOf("build_failed", "build_timeout", "start_failed")
+        private val ANALYZABLE = setOf("build_failed", "build_timeout", "start_failed", "no_start")
         private const val DAILY_LIMIT = 10
         private const val LOG_TAIL_BYTES = 12_000
         private const val MAX_CAUSE = 2_000
