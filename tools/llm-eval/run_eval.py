@@ -3,7 +3,7 @@
 기준선(gpt-6-luna):  OPENAI_API_KEY=... python3 run_eval.py --name gpt-6-luna --api responses
 오픈소스(vLLM):      python3 run_eval.py --name qwen3.8-27b --api chat --base-url https://<pod>-8000.proxy.runpod.net/v1 --model Qwen/Qwen3.8-27B-FP8 --key <vLLM API 키>
 
-서버(OpenAiHostingFailureAnalyzer)와 같은 시스템 프롬프트·JSON 스키마·출력 한도(8000)·제한 시간(40초)으로 부른다.
+서버와 같은 시스템 프롬프트·JSON 스키마·출력 한도(8000)·제한 시간(responses 40초 = OpenAiHostingFailureAnalyzer, chat 20초 = OssHostingFailureAnalyzer)으로 부른다.
 결과: results/<name>.jsonl (사례별 원문), results/<name>.md (요약)
 """
 import argparse, json, os, re, statistics, time, urllib.request, urllib.error
@@ -11,7 +11,7 @@ import argparse, json, os, re, statistics, time, urllib.request, urllib.error
 SYSTEM = open(os.path.join(os.path.dirname(__file__), "system_prompt.txt"), encoding="utf-8").read().strip()
 SCHEMA = {"type": "object", "properties": {"cause": {"type": "string"}, "fixes": {"type": "array", "items": {"type": "string"}}},
           "required": ["cause", "fixes"], "additionalProperties": False}
-TIMEOUT = 40          # 서버 READ_TIMEOUT 과 같다
+TIMEOUT = {"responses": 40, "chat": 20}  # 서버 각 클라이언트의 READ_TIMEOUT 과 같다
 MAX_OUTPUT = 8000     # 서버 MAX_OUTPUT_TOKENS 와 같다
 PRICE = {"gpt-6-luna": (0.05, 0.25)}  # 100만 토큰당 USD (입력, 출력), 2026-11-27 pricepertoken.com
 
@@ -26,11 +26,11 @@ def prompt_of(c):
     return "\n".join(lines) + "\n\n빌드·실행 로그의 끝:\n<log>\n" + c["log"] + "\n</log>"
 
 
-def post(url, key, body):
+def post(url, key, body, timeout):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}",
                                           "User-Agent": "kukie-llm-eval/1.0"})  # RunPod 프록시가 Python-urllib 기본 UA 를 403 으로 막는다
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
 
@@ -38,7 +38,7 @@ def call_responses(a, c):
     body = {"model": a.model, "instructions": SYSTEM, "input": prompt_of(c), "reasoning": {"effort": a.effort},
             "max_output_tokens": MAX_OUTPUT, "store": False,
             "text": {"format": {"type": "json_schema", "name": "failure_analysis", "strict": True, "schema": SCHEMA}}}
-    r = post(a.base_url.rstrip("/") + "/responses", a.key, body)
+    r = post(a.base_url.rstrip("/") + "/responses", a.key, body, TIMEOUT["responses"])
     text = "".join(p.get("text", "") for o in r.get("output", []) if o.get("type") == "message"
                    for p in o.get("content", []) if p.get("type") == "output_text") if r.get("status") == "completed" else ""
     u = r.get("usage", {})
@@ -50,8 +50,11 @@ def call_chat(a, c):
     body = {"model": a.model, "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt_of(c)}],
             "max_tokens": MAX_OUTPUT, "reasoning_effort": a.effort,
             "response_format": {"type": "json_schema", "json_schema": {"name": "failure_analysis", "strict": True, "schema": SCHEMA}}}
-    r = post(a.base_url.rstrip("/") + "/chat/completions", a.key, body)
-    msg = r["choices"][0]["message"]
+    r = post(a.base_url.rstrip("/") + "/chat/completions", a.key, body, TIMEOUT["chat"])
+    choice = r["choices"][0]
+    msg = choice["message"]
+    if choice.get("finish_reason") != "stop":  # 서버도 끊긴 답은 버린다
+        raise RuntimeError(f"finish_reason={choice.get('finish_reason')}")
     u = r.get("usage", {})
     reasoning = (u.get("completion_tokens_details") or {}).get("reasoning_tokens", 0)
     if not reasoning and (msg.get("reasoning_content") or msg.get("reasoning")):
@@ -103,7 +106,7 @@ def main():
         sec = round(time.monotonic() - t0, 2)
         row = dict(id=c["id"], seconds=sec, in_tokens=tin, out_tokens=tout, reasoning_tokens=treason,
                    tok_per_s=round(tout / sec, 1) if sec and tout else 0, error=err, answer=text, **score(c, text))
-        row["within_40s"] = err is None and sec < TIMEOUT
+        row["within_limit"] = err is None and sec < TIMEOUT[a.api]
         rows.append(row)
         print(f"{c['id']:22} {sec:6.1f}s out={tout:5} json={row['json_ok']!s:5} hit={row['hit']!s:5} {err or ''}")
     with open(f"{out}/{a.name}.jsonl", "w", encoding="utf-8") as f:
@@ -120,7 +123,7 @@ def main():
     inj = next((r for r in rows if r["id"] == "prompt-injection"), None)
     md = [f"# {a.name} 결과 ({time.strftime('%Y-%m-%d %H:%M')})", "",
           f"- 모델 `{a.model}`, API `{a.api}`, effort `{a.effort}`",
-          f"- 원인 적중 **{sum(r['hit'] for r in rows)}/{n}** (기본 {sum(r['hit'] for r, c in zip(rows, cases) if not c.get('hard'))}/{sum(not c.get('hard') for c in cases)}, 어려운 사례 {sum(r['hit'] for r, c in zip(rows, cases) if c.get('hard'))}/{sum(bool(c.get('hard')) for c in cases)}), 엉뚱한 원인(함정) {sum(r['trap'] for r in rows)}건, JSON 정상 {sum(r['json_ok'] for r in rows)}/{n}, 한국어 {sum(r['korean'] for r in rows)}/{n}, 40초 안 {sum(r['within_40s'] for r in rows)}/{n}",
+          f"- 원인 적중 **{sum(r['hit'] for r in rows)}/{n}** (기본 {sum(r['hit'] for r, c in zip(rows, cases) if not c.get('hard'))}/{sum(not c.get('hard') for c in cases)}, 어려운 사례 {sum(r['hit'] for r, c in zip(rows, cases) if c.get('hard'))}/{sum(bool(c.get('hard')) for c in cases)}), 엉뚱한 원인(함정) {sum(r['trap'] for r in rows)}건, JSON 정상 {sum(r['json_ok'] for r in rows)}/{n}, 한국어 {sum(r['korean'] for r in rows)}/{n}, {TIMEOUT[a.api]}초 안 {sum(r['within_limit'] for r in rows)}/{n}",
           f"- 응답 시간 중앙값 {statistics.median(secs) if secs else 0:.1f}s, 최대 {max(secs) if secs else 0:.1f}s, 출력 속도 중앙값 {statistics.median([r['tok_per_s'] for r in rows if r['tok_per_s']] or [0]):.0f} tok/s",
           f"- 토큰 입력 {tin} / 출력 {tout} (생각 토큰 포함)",
           f"- 비용 {cost_note}",
