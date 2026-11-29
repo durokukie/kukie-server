@@ -1,7 +1,7 @@
-package com.duro.kukie.hosting
+package com.duro.kukie.llmmodel
 
-import com.duro.kukie.hosting.application.port.out.HostingAnalysisModel.Provider
-import com.duro.kukie.hosting.application.port.out.HostingAnalysisModelSettings
+import com.duro.kukie.llmmodel.application.port.out.LlmModel.Provider
+import com.duro.kukie.llmmodel.application.port.out.LlmModelSettings
 import com.duro.kukie.support.IntegrationTest
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -11,10 +11,10 @@ import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.put
 
-class HostingAnalysisModelIntegrationTest : IntegrationTest() {
+class LlmModelIntegrationTest : IntegrationTest() {
 
     @Autowired
-    private lateinit var settings: HostingAnalysisModelSettings
+    private lateinit var settings: LlmModelSettings
 
     @Test
     fun `오픈소스 모델로 바꾸면 저장하고 바로 그 설정을 준다`() {
@@ -83,6 +83,6 @@ class HostingAnalysisModelIntegrationTest : IntegrationTest() {
     }
 
     companion object {
-        private const val URL = "/internal/hosting/analysis-model"
+        private const val URL = "/internal/llm-model"
     }
 }

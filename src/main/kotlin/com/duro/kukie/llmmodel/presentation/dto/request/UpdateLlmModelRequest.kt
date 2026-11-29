@@ -1,12 +1,12 @@
-package com.duro.kukie.hosting.presentation.dto.request
+package com.duro.kukie.llmmodel.presentation.dto.request
 
-import com.duro.kukie.hosting.application.port.`in`.UpdateHostingAnalysisModelCommand
-import com.duro.kukie.hosting.application.port.out.HostingAnalysisModel.Provider
+import com.duro.kukie.llmmodel.application.port.`in`.UpdateLlmModelCommand
+import com.duro.kukie.llmmodel.application.port.out.LlmModel.Provider
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
 
-data class UpdateHostingAnalysisModelRequest(
+data class UpdateLlmModelRequest(
     @field:Schema(description = "OSS 면 오픈소스 모델에 먼저 묻고 실패하면 OpenAI, OPENAI 면 OpenAI 만", example = "OSS")
     @field:NotBlank
     @field:Pattern(regexp = "OSS|OPENAI", message = "provider 는 OSS 나 OPENAI 입니다.")
@@ -16,7 +16,7 @@ data class UpdateHostingAnalysisModelRequest(
     @field:Schema(description = "모델 이름. 비우면 환경 변수 OSS_LLM_MODEL", example = "nvidia/Qwen3.8-Flash-Next-NVFP4")
     val model: String? = null,
 ) {
-    fun toCommand() = UpdateHostingAnalysisModelCommand(
+    fun toCommand() = UpdateLlmModelCommand(
         provider = Provider.valueOf(provider),
         baseUrl = baseUrl?.trim()?.takeIf { it.isNotEmpty() },
         model = model?.trim()?.takeIf { it.isNotEmpty() },

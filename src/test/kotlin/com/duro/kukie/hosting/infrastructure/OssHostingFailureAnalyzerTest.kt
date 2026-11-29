@@ -2,11 +2,13 @@ package com.duro.kukie.hosting.infrastructure
 
 import com.duro.kukie.global.config.properties.HostingProperties
 import com.duro.kukie.global.config.properties.OssLlmProperties
-import com.duro.kukie.hosting.application.port.out.HostingAnalysisModel
-import com.duro.kukie.hosting.application.port.out.HostingAnalysisModel.Provider
-import com.duro.kukie.hosting.application.port.out.HostingAnalysisModelSettings
 import com.duro.kukie.hosting.application.port.out.HostingFailureAnalyzer.Answer
 import com.duro.kukie.hosting.exception.HostingAnalysisFailedException
+import com.duro.kukie.llmmodel.application.port.out.LlmModel
+import com.duro.kukie.llmmodel.application.port.out.LlmModel.Provider
+import com.duro.kukie.llmmodel.application.port.out.LlmModelSettings
+import com.duro.kukie.llmmodel.infrastructure.OssChatClient
+import com.duro.kukie.llmmodel.infrastructure.OssLlmTarget
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -29,7 +31,7 @@ class OssHostingFailureAnalyzerTest {
     private val server = MockRestServiceServer.bindTo(builder).build()
     private val settings = InMemorySettings()
     private val properties = OssLlmProperties(baseUrl = "https://pod-8000.proxy.runpod.net/v1", apiKey = "vllm-key", model = "qwen")
-    private val analyzer = OssHostingFailureAnalyzer(builder.build(), HostingProperties(), properties, settings)
+    private val analyzer = analyzer(properties, settings)
 
     @Test
     fun `Chat Completions 로 JSON 답을 요청하고 메시지 내용을 준다`() {
@@ -54,7 +56,7 @@ class OssHostingFailureAnalyzerTest {
     @Test
     fun `저장된 설정이 있으면 그 주소와 모델로 부른다`() {
         // given
-        settings.saved = HostingAnalysisModel(Provider.OSS, "https://other-8000.proxy.runpod.net/v1/", "deepseek")
+        settings.saved = LlmModel(Provider.OSS, "https://other-8000.proxy.runpod.net/v1/", "deepseek")
         server.expect(requestTo("https://other-8000.proxy.runpod.net/v1/chat/completions"))
             .andExpect(jsonPath("$.model").value("deepseek"))
             .andRespond(withSuccess(completion("stop", "{}"), MediaType.APPLICATION_JSON))
@@ -83,8 +85,8 @@ class OssHostingFailureAnalyzerTest {
     @Test
     fun `OPENAI 로 바꿔 두었거나 주소가 없으면 꺼져 있고 부르지 않는다`() {
         // given
-        settings.saved = HostingAnalysisModel(Provider.OPENAI)
-        val unset = OssHostingFailureAnalyzer(builder.build(), HostingProperties(), OssLlmProperties(), InMemorySettings())
+        settings.saved = LlmModel(Provider.OPENAI)
+        val unset = analyzer(OssLlmProperties(), InMemorySettings())
 
         // when & then
         analyzer.enabled shouldBe false
@@ -92,15 +94,18 @@ class OssHostingFailureAnalyzerTest {
         shouldThrow<HostingAnalysisFailedException> { analyzer.analyze("system", "prompt", Answer.CAUSE) }
     }
 
+    private fun analyzer(properties: OssLlmProperties, settings: LlmModelSettings) =
+        OssHostingFailureAnalyzer(OssChatClient(builder.build(), OssLlmTarget(settings, properties), properties), HostingProperties())
+
     private fun completion(finishReason: String, content: String) =
         """{"choices": [{"finish_reason": "$finishReason", "message": {"role": "assistant", "content": "$content"}}]}"""
 
-    private class InMemorySettings : HostingAnalysisModelSettings {
-        var saved: HostingAnalysisModel? = null
+    private class InMemorySettings : LlmModelSettings {
+        var saved: LlmModel? = null
 
         override fun get() = saved
 
-        override fun save(model: HostingAnalysisModel) {
+        override fun save(model: LlmModel) {
             saved = model
         }
 
