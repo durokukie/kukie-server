@@ -76,6 +76,12 @@ hosting:
 openai:
   api-key: ${OPENAI_API_KEY:}
 
+# 있으면 배포 실패 분석을 이 모델에 먼저 묻고, 부르지 못하면 OpenAI 로 넘어간다
+oss-llm:
+  base-url: ${OSS_LLM_BASE_URL:}
+  api-key: ${OSS_LLM_API_KEY:}
+  model: ${OSS_LLM_MODEL:}
+
 # 있으면 보고서를 OpenAI 대신 Claude 로 정리한다 (배포 실패 분석은 OpenAI 그대로)
 anthropic:
   api-key: ${ANTHROPIC_API_KEY:}
