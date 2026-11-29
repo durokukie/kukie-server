@@ -101,7 +101,7 @@ def main():
         try:
             text, tin, tout, treason = (call_responses if a.api == "responses" else call_chat)(a, c)
             err = None
-        except (urllib.error.URLError, TimeoutError, KeyError) as e:
+        except (urllib.error.URLError, TimeoutError, KeyError, RuntimeError) as e:
             text, tin, tout, treason, err = "", 0, 0, 0, repr(e)[:200]
         sec = round(time.monotonic() - t0, 2)
         row = dict(id=c["id"], seconds=sec, in_tokens=tin, out_tokens=tout, reasoning_tokens=treason,
