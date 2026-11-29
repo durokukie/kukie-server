@@ -12,6 +12,7 @@ object HostingFailureAnalysisPrompt {
         - 프로젝트 루트에 Dockerfile 이 있으면 그것으로, 없으면 Railpack 이 언어를 알아내 빌드한다.
         - 앱은 PORT 환경변수의 포트에서, 0.0.0.0 주소로 요청을 받아야 한다.
         - 시작 명령은 프로젝트 루트의 kukie.json 에 start 로 적어 정할 수 있다.
+        - 실패 코드 no_start 는 시작 명령을 찾지 못한 것이다. 프로젝트 파일에서 서버를 띄우는 파일을 찾아 package.json 의 scripts.start 나 kukie.json 의 start 에 넣을 명령을 쓴다.
         - 빌드가 15분을 넘으면 실패한다.
         - 로그에서 === app === 아래는 앱이 시작하며 낸 출력이다.
 
