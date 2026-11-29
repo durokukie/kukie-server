@@ -3,7 +3,6 @@ package com.duro.kukie.hosting.infrastructure
 import com.duro.kukie.global.config.properties.HostingProperties
 import com.duro.kukie.global.config.properties.OpenAiProperties
 import com.duro.kukie.global.util.logger
-import com.duro.kukie.hosting.application.port.out.HostingFailureAnalyzer
 import com.duro.kukie.hosting.application.port.out.HostingFailureAnalyzer.Answer
 import com.duro.kukie.hosting.exception.HostingAnalysisFailedException
 import org.springframework.beans.factory.annotation.Autowired
@@ -16,13 +15,13 @@ import org.springframework.web.client.body
 import java.net.http.HttpClient
 import java.time.Duration
 
-/** OpenAI Responses API 로 분석한다. 답은 원인과 고칠 방법의 JSON 으로 받는다(structured outputs). */
+/** OpenAI Responses API 로 분석한다. 답은 HostingAnswerFormats 의 JSON 으로 받는다(structured outputs). */
 @Component
 class OpenAiHostingFailureAnalyzer internal constructor(
     private val restClient: RestClient,
     private val hostingProperties: HostingProperties,
     private val openAiProperties: OpenAiProperties,
-) : HostingFailureAnalyzer {
+) : HostingModelClient {
 
     // API 앞 CloudFront 가 60초에 응답을 끊는다
     @Autowired
@@ -39,6 +38,8 @@ class OpenAiHostingFailureAnalyzer internal constructor(
     )
 
     private val log = logger()
+
+    override val name = "openai"
 
     override val enabled: Boolean
         get() = openAiProperties.enabled
@@ -67,7 +68,14 @@ class OpenAiHostingFailureAnalyzer internal constructor(
         "reasoning" to mapOf("effort" to hostingProperties.analysisEffort),
         "max_output_tokens" to MAX_OUTPUT_TOKENS,
         "store" to false,
-        "text" to mapOf("format" to if (answer == Answer.START) START_FORMAT else ANSWER_FORMAT),
+        "text" to mapOf(
+            "format" to mapOf(
+                "type" to "json_schema",
+                "name" to HostingAnswerFormats.nameOf(answer),
+                "strict" to true,
+                "schema" to HostingAnswerFormats.schemaOf(answer),
+            ),
+        ),
     )
 
     /** 다 쓰지 못했거나(incomplete) 거절한(refusal) 답은 버린다. */
@@ -89,36 +97,5 @@ class OpenAiHostingFailureAnalyzer internal constructor(
 
         // 추론 토큰도 여기에 든다
         private const val MAX_OUTPUT_TOKENS = 8000
-
-        private val ANSWER_FORMAT = mapOf(
-            "type" to "json_schema",
-            "name" to "failure_analysis",
-            "strict" to true,
-            "schema" to mapOf(
-                "type" to "object",
-                "properties" to mapOf(
-                    "cause" to mapOf("type" to "string"),
-                    "fixes" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
-                ),
-                "required" to listOf("cause", "fixes"),
-                "additionalProperties" to false,
-            ),
-        )
-
-        private val START_FORMAT = mapOf(
-            "type" to "json_schema",
-            "name" to "start_command",
-            "strict" to true,
-            "schema" to mapOf(
-                "type" to "object",
-                "properties" to mapOf(
-                    "start" to mapOf("type" to "string"),
-                    "confident" to mapOf("type" to "boolean"),
-                    "reason" to mapOf("type" to "string"),
-                ),
-                "required" to listOf("start", "confident", "reason"),
-                "additionalProperties" to false,
-            ),
-        )
     }
 }

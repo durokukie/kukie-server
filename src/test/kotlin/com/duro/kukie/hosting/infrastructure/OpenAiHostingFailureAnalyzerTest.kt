@@ -2,6 +2,7 @@ package com.duro.kukie.hosting.infrastructure
 
 import com.duro.kukie.global.config.properties.HostingProperties
 import com.duro.kukie.global.config.properties.OpenAiProperties
+import com.duro.kukie.hosting.application.port.out.HostingFailureAnalyzer.Answer
 import com.duro.kukie.hosting.exception.HostingAnalysisFailedException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -52,7 +53,7 @@ class OpenAiHostingFailureAnalyzerTest {
             )
 
         // when & then
-        analyzer.analyze("system", "prompt") shouldBe """{"cause": "x", "fixes": []}"""
+        analyzer.analyze("system", "prompt", Answer.CAUSE) shouldBe """{"cause": "x", "fixes": []}"""
         server.verify()
     }
 
@@ -71,7 +72,7 @@ class OpenAiHostingFailureAnalyzerTest {
             server.expect(requestTo(URL)).andRespond(response)
 
             // when & then
-            shouldThrow<HostingAnalysisFailedException> { analyzer.analyze("system", "prompt") }
+            shouldThrow<HostingAnalysisFailedException> { analyzer.analyze("system", "prompt", Answer.CAUSE) }
         }
     }
 
@@ -82,7 +83,7 @@ class OpenAiHostingFailureAnalyzerTest {
 
         // when & then
         off.enabled shouldBe false
-        shouldThrow<HostingAnalysisFailedException> { off.analyze("system", "prompt") }
+        shouldThrow<HostingAnalysisFailedException> { off.analyze("system", "prompt", Answer.CAUSE) }
     }
 
     companion object {
