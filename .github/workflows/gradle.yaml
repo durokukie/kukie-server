@@ -77,6 +77,12 @@ jobs:
       uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
     # Dockerfile 은 CI 가 만든 build/libs/app.jar 를 복사만 한다 — 잡이 달라 build 결과가 없으니 다시 만든다
     - run: ./gradlew bootJar
+    # 이미지는 amd64(AWS EKS) · arm64(Oracle OKE Arm 노드) 두 아키텍처를 한 태그(이미지 인덱스)에 담는다.
+    # jar 는 아키텍처와 무관해 위에서 한 번만 만들고, Dockerfile 의 RUN(useradd)만 QEMU 로 arm64 에서 돈다
+    - uses: docker/setup-qemu-action@v3
+      with:
+        platforms: arm64
+    - uses: docker/setup-buildx-action@v3
     - uses: aws-actions/configure-aws-credentials@v6
       with:
         role-to-assume: ${{ vars.AWS_ROLE_ARN }}
@@ -88,7 +94,7 @@ jobs:
     # 창고가 MUTABLE 이라 같은 커밋으로 다시 돌리면 태그를 덮어써 digest 가 바뀐다. manifest 에 이미 반영된
     # digest 가 태그 없는 이미지가 되지 않게, 있으면 굽지 않고 그 digest 를 쓴다.
     # 역할에 ecr:DescribeImages 가 없어서 BatchGetImage 로 확인한다. 받는 매니페스트 종류를 명시해야
-    # buildx · attestation 으로 OCI image index 가 올라가도 "태그 없음" 으로 오판하지 않는다.
+    # 멀티 아키텍처 이미지 인덱스가 올라가도 "태그 없음" 으로 오판하지 않는다. 읽는 digest 는 인덱스 digest 다.
     - name: Build and push unless this commit is already in ECR
       id: push
       shell: bash
@@ -101,8 +107,9 @@ jobs:
         }
         existing=$(digest)
         if [ "$existing" = "None" ]; then
-          DOCKER_BUILDKIT=1 docker build --platform linux/amd64 -t "$REGISTRY/$REPOSITORY:$TAG" .
-          docker push "$REGISTRY/$REPOSITORY:$TAG"
+          # --provenance=false: 인덱스에 두 아키텍처만 남긴다 (attestation 의 unknown/unknown 항목 없이)
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false \
+            -t "$REGISTRY/$REPOSITORY:$TAG" --push .
           # ECR 은 push 직후 조회가 늦게 보일 수 있다 — 간격을 늘려 가며 다시 본다 (push 뒤 0·2·6·14·30초, 최대 30초)
           for wait in 0 2 4 8 16; do
             sleep "$wait"
@@ -191,7 +198,8 @@ jobs:
         aws-region: ap-northeast-2
         allowed-account-ids: "320343233643"
     # 다시 돌려도 태그가 이미 있으면 그 digest 를 쓴다(IMMUTABLE). 매니페스트는 한 바이트만 달라도 digest 가 바뀌므로
-    # 파일로 그대로 옮기고, 옮긴 뒤 digest 가 원본과 같은지 본다.
+    # 파일로 그대로 옮기고, 옮긴 뒤 digest 가 원본과 같은지 본다. 멀티 아키텍처 이미지는 인덱스를 옮기고, 인덱스가 가리키는
+    # 아키텍처별 매니페스트는 이미 같은 창고에 있어 그대로 이어진다. 옛 단일 아키텍처 이미지도 같은 방식으로 옮겨진다.
     - name: Tag the develop image for prod
       id: tag
       shell: bash
