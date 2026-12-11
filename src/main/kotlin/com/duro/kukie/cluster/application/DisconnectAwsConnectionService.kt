@@ -16,7 +16,7 @@ import java.util.UUID
  * AWS 연결 해제. Kukie 는 고객 스택을 지울 권한이 없어(역할이 자기 자신을 지우게 된다) 우리 쪽만 정리하고,
  * 고객이 스택을 지울 콘솔 주소를 돌려준다.
  *
- * 등록한 클러스터와 ExternalId 는 남긴다 — 다시 연결하면 같은 스택 이름으로 만들고, 스택 알림이 access entry 를 다시 붙인다.
+ * 등록한 클러스터와 ExternalId 는 남긴다 — 다시 연결하면 같은 스택 이름으로 만들고, 역할 ARN 을 다시 붙여 넣으면 access entry 를 다시 붙인다.
  * 그 사이 클러스터는 연결할 때 오류가 난다.
  */
 @Service
@@ -38,7 +38,7 @@ class DisconnectAwsConnectionService(
         val stackConsoleUrl = StackConsoleUrl.of(connection.stackId, stackName, clusterAwsProperties.consoleRegion)
 
         releaseEksAccess(connection)
-        // 정리와 저장 사이에 다시 만든 스택의 알림이 끼어들면 붙인 entry 와 달리 연결이 비워진다. 창이 짧아 받아들인다
+        // 정리와 저장 사이에 역할 ARN 붙여 넣기가 끼어들면 붙인 entry 와 달리 연결이 비워진다. 창이 짧아 받아들인다
         connection.disconnect()
         awsConnectionRepository.save(connection)
 
@@ -48,6 +48,9 @@ class DisconnectAwsConnectionService(
     /**
      * 이 연결(ExternalId)로 등록한 팀의 EKS 마다 access entry 를 지운다. 다른 AWS 계정의 연결은 건드리지 않는다.
      * 같은 EKS 를 여러 namespace 로 등록했어도 entry 는 하나라 한 번만 부른다.
+     *
+     * 템플릿 v7 은 삭제 알림이 없어 스택을 지운 뒤에는 Kukie 가 entry 를 지울 수 없다. 그래서 템플릿 설명이 Kukie 에서 먼저
+     * 해제하라고 안내하고, 여기서 아직 남은 역할을 Kukie OIDC 토큰으로 맡아 지운다.
      *
      * 정리하지 못해도 해제는 막지 않는다. 고객이 스택을 지우면 역할이 사라져 그 entry 로는 아무도 들어오지 못하고,
      * 권한·네트워크 오류는 고객이 EKS 콘솔에서 지울 수 있다.

@@ -14,7 +14,7 @@ interface AwsConnectionRepository : JpaRepository<AwsConnection, UUID> {
 
     fun findAllByTeamIdOrderByCreatedAt(teamId: UUID): List<AwsConnection>
 
-    /** 스택 알림을 아직 받은 적 없는 연결. [계정 추가] 를 다시 눌러도 같은 ExternalId 를 준다. */
+    /** 역할 ARN 으로 연결한 적이 없는 연결. [계정 추가] 를 다시 눌러도 같은 ExternalId 를 준다. */
     fun findFirstByTeamIdAndAccountIdIsNullAndLastAccountIdIsNullOrderByCreatedAt(teamId: UUID): AwsConnection?
 
     fun findByExternalId(externalId: String): AwsConnection?

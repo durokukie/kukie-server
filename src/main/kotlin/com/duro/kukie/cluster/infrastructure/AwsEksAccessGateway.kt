@@ -16,7 +16,9 @@ import com.duro.kukie.cluster.application.port.out.ModelChatStream
 import com.duro.kukie.cluster.application.port.out.NamespaceStatus
 import com.duro.kukie.cluster.application.port.out.ServedModelManifest
 import com.duro.kukie.cluster.application.port.out.ServedModelState
+import com.duro.kukie.cluster.application.port.out.WebIdentityTokenSource
 import com.duro.kukie.cluster.domain.AccessLevel
+import com.duro.kukie.cluster.exception.AwsOidcUnreachableException
 import com.duro.kukie.cluster.exception.AwsRoleNotAssumableException
 import com.duro.kukie.cluster.exception.EksAccessDeniedException
 import com.duro.kukie.cluster.exception.EksAccessEntryDisabledException
@@ -88,6 +90,7 @@ import javax.net.ssl.TrustManagerFactory
 class AwsEksAccessGateway(
     private val stsClient: StsClient,
     private val clusterAwsProperties: ClusterAwsProperties,
+    private val webIdentityTokenSource: WebIdentityTokenSource,
 ) : EksAccessGateway {
 
     private val clock: Clock = Clock.systemUTC()
@@ -97,7 +100,7 @@ class AwsEksAccessGateway(
     private val jsonMapper = JsonMapper.builder().build()
     private val streamExecutor = Executors.newVirtualThreadPerTaskExecutor()
 
-    /** 스택 알림 때 부른다. 역할을 다시 만들었을 수 있어 캐시된 세션을 버리고 새로 맡은 세션으로 바꿔 둔다. */
+    /** 역할 ARN 을 붙여 넣어 연결할 때 부른다. 역할을 다시 만들었을 수 있어 캐시된 세션을 버리고 새로 맡은 세션으로 바꿔 둔다. */
     override fun verify(target: AwsTarget) {
         sessions.remove(target)
         assume(target)
@@ -952,7 +955,7 @@ class AwsEksAccessGateway(
         }
     }
 
-    /** 맡은 세션 자체가 거부됐는지. 우리 IRSA 자격증명의 STS 오류는 다시 맡아도 같으므로 넣지 않는다. */
+    /** 맡은 세션 자체가 거부됐는지. STS 오류(웹 아이덴티티로 맡기)는 다시 맡아도 같으므로 넣지 않는다. */
     private fun invalidSession(exception: AwsServiceException): Boolean {
         if (exception is StsException) return false
         val code = exception.awsErrorDetails()?.errorCode()
@@ -968,18 +971,22 @@ class AwsEksAccessGateway(
         return requestSession(target).also { sessions[target] = it }
     }
 
-    /** STS 에서 새 세션을 받는다. 캐시는 건드리지 않는다. */
+    /**
+     * STS 에서 새 세션을 받는다. 캐시는 건드리지 않는다. 우리 AWS 자격 증명 없이 Kukie OIDC 토큰으로 맡는다
+     * (고객 템플릿 v7 의 OIDC 공급자 신뢰). 역할이나 공급자가 없거나 신뢰 조건이 맞지 않으면 AwsRoleNotAssumableException.
+     * AWS 가 우리 discovery·JWKS 를 읽지 못한 경우(IDPCommunicationError)는 역할이 없다는 뜻이 아니므로 AwsOidcUnreachableException.
+     */
     private fun requestSession(target: AwsTarget): AwsSessionCredentials {
+        val token = webIdentityTokenSource.tokenFor(target)
         val credentials = try {
-            stsClient.assumeRole {
+            stsClient.assumeRoleWithWebIdentity {
                 it.roleArn(roleArn(target))
-                    .externalId(target.externalId)
                     .roleSessionName(target.externalId)
+                    .webIdentityToken(token)
                     .durationSeconds(clusterAwsProperties.sessionSeconds)
             }.credentials()
         } catch (exception: StsException) {
-            if (exception.statusCode() == FORBIDDEN) throw AwsRoleNotAssumableException()
-            throw exception
+            throw assumeFailure(exception)
         }
 
         return AwsSessionCredentials.builder()
@@ -988,6 +995,27 @@ class AwsEksAccessGateway(
             .sessionToken(credentials.sessionToken())
             .expirationTime(credentials.expiration())
             .build()
+    }
+
+    /**
+     * 403(AccessDenied, IDPRejectedClaim)이거나 고객 계정에 우리 공급자가 없으면(InvalidIdentityToken "No OpenIDConnect provider
+     * found" — 스택을 지웠다) 역할을 맡을 수 없는 것이다. 목록 화면은 이 판단으로 "스택을 지웠다"고 적어 두므로, 우리 쪽 문제일 수 있는
+     * 나머지 토큰 오류(서명·만료 — 키나 시계가 어긋남)와 AWS 가 discovery·JWKS 를 읽지 못한 경우(IDPCommunicationError)는
+     * AwsOidcUnreachableException 으로 따로 알린다. 스로틀링 같은 나머지 STS 오류는 그대로 던진다.
+     */
+    private fun assumeFailure(exception: StsException): RuntimeException {
+        val code = exception.awsErrorDetails()?.errorCode()
+        return when {
+            exception.statusCode() == FORBIDDEN || code in NOT_ASSUMABLE_CODES -> AwsRoleNotAssumableException()
+            code == INVALID_IDENTITY_TOKEN &&
+                exception.awsErrorDetails()?.errorMessage()?.contains(NO_PROVIDER_MESSAGE, ignoreCase = true) == true ->
+                AwsRoleNotAssumableException()
+            code in OIDC_FAILURE_CODES -> {
+                log.warn("AWS 가 Kukie OIDC 토큰을 확인하지 못했습니다: code={}. /oidc 경로와 서명 키를 확인하세요", code)
+                AwsOidcUnreachableException()
+            }
+            else -> exception
+        }
     }
 
     private fun inventory(
@@ -1169,6 +1197,10 @@ class AwsEksAccessGateway(
         )
         private const val INVALID_TOKEN_MESSAGE = "security token included in the request is invalid"
         private const val EC2_UNAUTHORIZED = "UnauthorizedOperation"
+        private val NOT_ASSUMABLE_CODES = setOf("AccessDenied", "IDPRejectedClaim")
+        private const val INVALID_IDENTITY_TOKEN = "InvalidIdentityToken"
+        private const val NO_PROVIDER_MESSAGE = "No OpenIDConnect provider found"
+        private val OIDC_FAILURE_CODES = setOf(INVALID_IDENTITY_TOKEN, "ExpiredTokenException", "IDPCommunicationError")
         private val API_CALL_TIMEOUT: Duration = Duration.ofSeconds(10)
 
         // 막 붙인 access policy 가 퍼지기를 잠깐만 기다린다. 더 걸리면 앱이 등록을 다시 부른다

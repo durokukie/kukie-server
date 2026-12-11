@@ -14,9 +14,5 @@ enum class AccessLevel(@get:JsonValue val value: String) {
     companion object {
         fun from(value: String): AccessLevel =
             entries.firstOrNull { it.value == value } ?: throw IllegalArgumentException("알 수 없는 권한 레벨: $value")
-
-        /** 스택 알림의 AccessLevel 속성. v1~v4 스택은 보내지 않으므로 없으면 LIMITED, 모르는 값이면 null. */
-        fun ofNotice(value: String?): AccessLevel? =
-            if (value == null) LIMITED else entries.firstOrNull { it.value == value }
     }
 }

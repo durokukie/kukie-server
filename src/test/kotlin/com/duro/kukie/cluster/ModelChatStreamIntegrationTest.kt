@@ -41,8 +41,8 @@ import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.jdbc.core.JdbcTemplate
 import software.amazon.awssdk.services.sts.StsClient
-import software.amazon.awssdk.services.sts.model.AssumeRoleRequest
-import software.amazon.awssdk.services.sts.model.AssumeRoleResponse
+import software.amazon.awssdk.services.sts.model.AssumeRoleWithWebIdentityRequest
+import software.amazon.awssdk.services.sts.model.AssumeRoleWithWebIdentityResponse
 import software.amazon.awssdk.services.sts.model.Credentials
 import tools.jackson.databind.ObjectMapper
 import java.io.IOException
@@ -112,7 +112,7 @@ class ModelChatStreamIntegrationTest : IntegrationTest() {
     @BeforeEach
     fun useRealGatewayAgainstFakeApiServer() {
         api.start()
-        fakeEksAccessGateway.servingBackend = AwsEksAccessGateway(StubSts(), ClusterAwsProperties())
+        fakeEksAccessGateway.servingBackend = AwsEksAccessGateway(StubSts(), ClusterAwsProperties()) { "web-identity-token" }
         fakeEksAccessGateway.servingBackendEndpoint = EksClusterEndpoint(endpoint = api.url, caData = "")
     }
 
@@ -715,8 +715,8 @@ class ModelChatStreamIntegrationTest : IntegrationTest() {
     }
 
     private class StubSts : StsClient {
-        override fun assumeRole(request: AssumeRoleRequest): AssumeRoleResponse =
-            AssumeRoleResponse.builder()
+        override fun assumeRoleWithWebIdentity(request: AssumeRoleWithWebIdentityRequest): AssumeRoleWithWebIdentityResponse =
+            AssumeRoleWithWebIdentityResponse.builder()
                 .credentials(
                     Credentials.builder()
                         .accessKeyId("AKIDEXAMPLE")

@@ -1,6 +1,5 @@
 package com.duro.kukie.cluster.application
 
-import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -25,14 +24,6 @@ class StackConsoleUrlTest {
     fun `스택 ARN 모양이 아니면 목록 화면으로 간다`() {
         StackConsoleUrl.of("arn:aws:cloudformation:evil.example/x:123456789012:stack/a/b", STACK_NAME, "ap-northeast-2") shouldBe
             StackConsoleUrl.of(null, STACK_NAME, "ap-northeast-2")
-    }
-
-    @Test
-    fun `알림의 스택 ARN 은 확인한 계정의 것일 때만 받는다`() {
-        StackConsoleUrl.stackIdOf(STACK_ID, "123456789012") shouldBe STACK_ID
-        StackConsoleUrl.stackIdOf(STACK_ID, "210987654321").shouldBeNull()
-        StackConsoleUrl.stackIdOf("not-an-arn", "123456789012").shouldBeNull()
-        StackConsoleUrl.stackIdOf(null, "123456789012").shouldBeNull()
     }
 
     companion object {
