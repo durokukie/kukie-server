@@ -336,6 +336,24 @@ jobs:
           exit 1
         fi
         echo "- OCIR: \`$OCIR_IMAGE:$TAG\` (digest 같음)" >> "$GITHUB_STEP_SUMMARY"
+    # OCIR 에 같은 digest 가 생긴 뒤에만 OCI prod(kukie-manifest envs/oci-prod)를 바꾸게 따로 알린다. 복사가 실패하면 위에서 멈춰 알리지 않는다
+    - name: Notify kukie-manifest (OCI prod)
+      if: steps.guard.outputs.latest == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.bot.outputs.token }}
+        APP: kukie-server
+        DIGEST: ${{ steps.tag.outputs.digest }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        gh api repos/durokukie/kukie-manifest/dispatches \
+          -f event_type=oci-prod-image-pushed \
+          -f "client_payload[app]=$APP" \
+          -f "client_payload[digest]=$DIGEST" \
+          -f "client_payload[source_repo]=$GITHUB_REPOSITORY" \
+          -f "client_payload[source_sha]=$GITHUB_SHA" \
+          -f "client_payload[run_url]=$RUN_URL"
+        echo "- OCI prod 알림 보냄 — kukie-manifest 가 envs/oci-prod digest 를 커밋한다" >> "$GITHUB_STEP_SUMMARY"
 
   dependency-submission:
 
