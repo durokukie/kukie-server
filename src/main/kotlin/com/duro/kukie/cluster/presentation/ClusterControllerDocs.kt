@@ -13,6 +13,7 @@ import com.duro.kukie.cluster.exception.NothingToUpdateException
 import com.duro.kukie.cluster.presentation.dto.request.RegisterClusterRequest
 import com.duro.kukie.cluster.presentation.dto.request.UpdateClusterRequest
 import com.duro.kukie.cluster.presentation.dto.response.ClusterConversationCountResponse
+import com.duro.kukie.cluster.presentation.dto.response.ClusterEgressResponse
 import com.duro.kukie.cluster.presentation.dto.response.ClusterResponse
 import com.duro.kukie.cluster.presentation.dto.response.ClusterSetupResponse
 import com.duro.kukie.global.docs.ApiErrorResponses
@@ -45,6 +46,14 @@ interface ClusterControllerDocs {
     )
     @ApiErrorResponses(NotTeamMemberException::class)
     fun getClusters(userId: UUID, teamId: UUID?): ResponseEntity<List<ClusterResponse>>
+
+    @Operation(
+        summary = "Kukie 나가는 주소 조회",
+        description = "Kukie 서버가 고객 클러스터 API 로 나가는 공인 주소(CIDR)를 돌려줍니다. 고객이 EKS 공개 엔드포인트" +
+            "(publicAccessCidrs)나 OKE API(보안 목록·NSG)에 IP 제한을 걸었다면 이 주소를 허용해야 연결됩니다. " +
+            "이 환경에 설정하지 않았으면 빈 목록입니다(환경 변수 KUKIE_EGRESS_CIDRS).",
+    )
+    fun getClusterEgress(): ResponseEntity<ClusterEgressResponse>
 
     @Operation(summary = "클러스터 조회", description = "클러스터 하나를 조회합니다. 자격증명은 응답에 없습니다.")
     @ApiErrorResponses(ClusterNotFoundException::class)

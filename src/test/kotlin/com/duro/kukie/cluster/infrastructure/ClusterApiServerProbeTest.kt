@@ -7,9 +7,11 @@ import com.duro.kukie.cluster.domain.Cluster
 import com.duro.kukie.cluster.exception.ClusterApiUnreachableException
 import com.duro.kukie.cluster.exception.ClusterTokenRejectedException
 import com.duro.kukie.cluster.exception.NamespaceNotFoundException
+import com.duro.kukie.global.config.properties.ClusterProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 import java.net.ConnectException
 import java.net.http.HttpConnectTimeoutException
@@ -43,7 +45,20 @@ class ClusterApiServerProbeTest {
         for (failure in listOf(ConnectException("refused"), HttpConnectTimeoutException("timeout"))) {
             val error = shouldThrow<ClusterApiUnreachableException> { probe(FakeClusterApi { throw failure }).check(kubeconfig, "web") }
             error.message shouldContain kubeconfig.apiServer
+            error.message shouldContain "나가는 IP 는 Kukie 에 문의해 주세요"
         }
+    }
+
+    @Test
+    fun `나가는 주소가 설정돼 있으면 그 주소를 허용 목록에 넣으라고 한다`() {
+        val error = shouldThrow<ClusterApiUnreachableException> {
+            probe(FakeClusterApi { throw ConnectException("refused") }, listOf("203.0.113.7/32", "198.51.100.8/32"))
+                .check(kubeconfig, "web")
+        }
+
+        error.message shouldContain "Kukie 주소 203.0.113.7/32, 198.51.100.8/32 를 API 허용 목록에 넣어 주세요"
+        error.message shouldNotContain "Kukie 에 문의"
+        error.message shouldContain kubeconfig.apiServer
     }
 
     @Test
@@ -58,7 +73,8 @@ class ClusterApiServerProbeTest {
         probe(FakeClusterApi { 500 }).check(kubeconfig, "web")
     }
 
-    private fun probe(api: ClusterApi) = ClusterApiServerProbe(api, FakeCipher)
+    private fun probe(api: ClusterApi, egressCidrs: List<String> = emptyList()) =
+        ClusterApiServerProbe(api, FakeCipher, ClusterProperties(credentialKey = "key", egressCidrs = egressCidrs))
 
     private object FakeCipher : CredentialCipher {
         override fun encrypt(credential: Map<String, String>): String = "enc:${credential.getValue("token")}"
