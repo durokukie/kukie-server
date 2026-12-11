@@ -37,7 +37,7 @@ enum class ClusterErrorCode(
     ),
     AWS_OIDC_UNREACHABLE(
         HttpStatus.BAD_GATEWAY,
-        "AWS 가 Kukie 의 OIDC 발급자 주소를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
+        "AWS 가 Kukie 의 OIDC 발급자나 토큰을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
     ),
     AWS_TEMPLATE_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "AWS 연결 템플릿을 아직 준비하지 못했습니다."),
     EKS_CLUSTER_NOT_FOUND(HttpStatus.NOT_FOUND, "AWS 계정에서 그 EKS 클러스터를 찾을 수 없습니다."),

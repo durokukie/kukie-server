@@ -98,7 +98,8 @@ cluster:
     session-seconds: 900
     # 팀 값을 채워 내려줄 고객 템플릿 v7 (kukie-infra customer-templates/kukie-access-v7.yaml 의 사본)
     template-location: classpath:aws/kukie-access-v7.yaml
-    # 고객 역할이 신뢰하는 Kukie OIDC 발급자. 팀마다 <issuer-base-url>/<팀 ID>
+    # 고객 역할이 신뢰하는 Kukie OIDC 발급자. 팀마다 <issuer-base-url>/<팀 ID>. 템플릿 v7 의 KukieIssuerUrl 은
+    # https://durokukie.com/oidc/… 과 https://dev.durokukie.com/oidc/… 만 받으므로 prod·dev 는 web-app.url 그대로 둔다(로컬 값은 스택에 못 쓴다)
     oidc:
       issuer-base-url: ${KUKIE_OIDC_ISSUER_BASE_URL:${web-app.url}/oidc}
       # PKCS#8 PEM 개인 키(EC P-256 → ES256, RSA → RS256). 비어 있으면 임시 키(로컬·테스트 전용)

@@ -290,12 +290,12 @@ class ConnectAwsRoleIntegrationTest : IntegrationTest() {
         // then
         response.contentType!! shouldContain "application/yaml"
         val body = response.getContentAsString(Charsets.UTF_8)
-        body shouldContain "  ExternalId:\n    Type: String\n    Default: \"${connection.externalId}\"\n"
-        body shouldContain "    Default: \"http://localhost:5173/oidc/$teamId\"\n"
+        body shouldContain "  KukieIssuerUrl:\n    Type: String\n    Default: \"http://localhost:5173/oidc/$teamId\"\n"
         body shouldContain "  KukieSubject:\n    Type: String\n    Default: \"kukie:team:$teamId\"\n"
-        // 다른 파라미터와 리소스는 그대로다
+        body shouldContain "  ExternalId:\n    Type: String\n    Default: \"${connection.externalId}\"\n"
+        // 실제 v7 템플릿이다. 다른 파라미터와 출력은 그대로다
         body shouldContain "    Default: \"full\"\n"
-        body shouldContain "      Url: !Ref KukieIssuerUrl\n"
+        body shouldContain "  RoleArn:\n"
     }
 
     @Test

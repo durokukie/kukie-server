@@ -998,17 +998,22 @@ class AwsEksAccessGateway(
     }
 
     /**
-     * 403(AccessDenied, IDPRejectedClaim)이거나 고객 계정에 우리 공급자가 없으면(InvalidIdentityToken — 스택을 지웠다) 역할을 맡을 수 없는 것이다.
-     * 스로틀링 같은 나머지 STS 오류는 그대로 던진다.
+     * 403(AccessDenied, IDPRejectedClaim)이거나 고객 계정에 우리 공급자가 없으면(InvalidIdentityToken "No OpenIDConnect provider
+     * found" — 스택을 지웠다) 역할을 맡을 수 없는 것이다. 목록 화면은 이 판단으로 "스택을 지웠다"고 적어 두므로, 우리 쪽 문제일 수 있는
+     * 나머지 토큰 오류(서명·만료 — 키나 시계가 어긋남)와 AWS 가 discovery·JWKS 를 읽지 못한 경우(IDPCommunicationError)는
+     * AwsOidcUnreachableException 으로 따로 알린다. 스로틀링 같은 나머지 STS 오류는 그대로 던진다.
      */
     private fun assumeFailure(exception: StsException): RuntimeException {
         val code = exception.awsErrorDetails()?.errorCode()
         return when {
-            code == IDP_COMMUNICATION_ERROR -> {
-                log.warn("AWS 가 Kukie OIDC 발급자를 읽지 못했습니다. /oidc 경로가 공개되어 있는지 확인하세요")
+            exception.statusCode() == FORBIDDEN || code in NOT_ASSUMABLE_CODES -> AwsRoleNotAssumableException()
+            code == INVALID_IDENTITY_TOKEN &&
+                exception.awsErrorDetails()?.errorMessage()?.contains(NO_PROVIDER_MESSAGE, ignoreCase = true) == true ->
+                AwsRoleNotAssumableException()
+            code in OIDC_FAILURE_CODES -> {
+                log.warn("AWS 가 Kukie OIDC 토큰을 확인하지 못했습니다: code={}. /oidc 경로와 서명 키를 확인하세요", code)
                 AwsOidcUnreachableException()
             }
-            exception.statusCode() == FORBIDDEN || code in NOT_ASSUMABLE_CODES -> AwsRoleNotAssumableException()
             else -> exception
         }
     }
@@ -1192,8 +1197,10 @@ class AwsEksAccessGateway(
         )
         private const val INVALID_TOKEN_MESSAGE = "security token included in the request is invalid"
         private const val EC2_UNAUTHORIZED = "UnauthorizedOperation"
-        private const val IDP_COMMUNICATION_ERROR = "IDPCommunicationError"
-        private val NOT_ASSUMABLE_CODES = setOf("AccessDenied", "IDPRejectedClaim", "InvalidIdentityToken", "ExpiredTokenException")
+        private val NOT_ASSUMABLE_CODES = setOf("AccessDenied", "IDPRejectedClaim")
+        private const val INVALID_IDENTITY_TOKEN = "InvalidIdentityToken"
+        private const val NO_PROVIDER_MESSAGE = "No OpenIDConnect provider found"
+        private val OIDC_FAILURE_CODES = setOf(INVALID_IDENTITY_TOKEN, "ExpiredTokenException", "IDPCommunicationError")
         private val API_CALL_TIMEOUT: Duration = Duration.ofSeconds(10)
 
         // 막 붙인 access policy 가 퍼지기를 잠깐만 기다린다. 더 걸리면 앱이 등록을 다시 부른다

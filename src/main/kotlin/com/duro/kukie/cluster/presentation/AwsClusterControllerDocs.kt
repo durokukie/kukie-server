@@ -59,7 +59,8 @@ interface AwsClusterControllerDocs {
         summary = "AWS 연결 템플릿 내려받기",
         description = "고객 계정에 Kukie OIDC 공급자와 KukieAccess-<ExternalId> 역할을 만드는 CloudFormation 템플릿(v7)을 " +
             "YAML 파일로 줍니다. 발급자 주소(KukieIssuerUrl)·sub(KukieSubject)·ExternalId 를 이 연결의 값으로 채워 두었습니다. " +
-            "콘솔의 \"템플릿 파일 업로드\"로 올립니다. 서버에 템플릿이 아직 없으면 503 입니다. 팀 관리자만 할 수 있습니다.",
+            "콘솔의 \"템플릿 파일 업로드\"로 올립니다. 연결을 끊을 때는 Kukie 에서 먼저 연결을 해제한 뒤(역할이 남아 있을 때 " +
+            "access entry 를 지운다) 스택을 지웁니다. 서버에 템플릿이 없으면 503 입니다. 팀 관리자만 할 수 있습니다.",
     )
     @ApiErrorResponses(
         NotTeamMemberException::class,
@@ -71,7 +72,8 @@ interface AwsClusterControllerDocs {
 
     @Operation(
         summary = "역할 ARN 으로 AWS 계정 연결",
-        description = "스택 출력의 RoleArn 과 스택을 만들 때 고른 AccessLevel·GpuNodeControl·GpuClusterPattern 을 받습니다. " +
+        description = "스택 출력(Outputs)의 RoleArn·AccessLevel·GpuNodeControl·GpuClusterPattern 을 받습니다(GpuClusterPattern 출력은 " +
+            "값을 적었을 때만 있습니다. 없으면 비워 보냅니다). " +
             "역할 이름이 이 연결의 KukieAccess-<ExternalId> 인지 보고, Kukie OIDC 토큰으로 역할을 실제로 맡아 본 뒤 계정을 저장합니다. " +
             "방금 만든 역할은 몇 초 동안 맡을 수 없을 수 있어(AWS_ROLE_NOT_ASSUMABLE) 잠시 뒤 다시 부르면 됩니다. " +
             "다시 만든 스택이면 등록한 EKS 의 access entry 를 다시 붙이고, 이미 연결된 연결이면 바뀐 권한 레벨로 바꿔 붙입니다. " +

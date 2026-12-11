@@ -222,9 +222,13 @@ class AwsEksAccessGatewayTest {
 
     @Test
     fun `고객 계정에 OIDC 공급자가 없거나 신뢰 조건이 맞지 않으면 역할을 맡을 수 없다`() {
-        for (code in listOf("InvalidIdentityToken", "IDPRejectedClaim")) {
+        for (failure in listOf(
+            stsException(400, "InvalidIdentityToken", "No OpenIDConnect provider found in your account for https://durokukie.com/oidc/x"),
+            stsException(403, "IDPRejectedClaim"),
+            stsException(403, "AccessDenied"),
+        )) {
             // given
-            sts.failure = stsException(400, code)
+            sts.failure = failure
 
             // when & then
             shouldThrow<AwsRoleNotAssumableException> { gateway.verify(target) }
@@ -233,13 +237,20 @@ class AwsEksAccessGatewayTest {
     }
 
     @Test
-    fun `AWS 가 OIDC 발급자를 읽지 못하면 역할이 없다고 하지 않는다`() {
-        // given
-        sts.failure = stsException(400, "IDPCommunicationError")
+    fun `AWS 가 OIDC 발급자나 토큰을 확인하지 못하면 역할이 없다고 하지 않는다`() {
+        for (failure in listOf(
+            stsException(400, "IDPCommunicationError"),
+            // 서명 키가 맞지 않거나 시계가 어긋난 경우 — 스택을 지웠다고 적으면 안 된다
+            stsException(400, "InvalidIdentityToken", "Couldn't retrieve verification key from your identity provider"),
+            stsException(400, "ExpiredTokenException", "Token expired"),
+        )) {
+            // given
+            sts.failure = failure
 
-        // when & then
-        shouldThrow<AwsOidcUnreachableException> { gateway.verify(target) }
-        shouldThrow<AwsOidcUnreachableException> { gateway.roleExists(target) }
+            // when & then
+            shouldThrow<AwsOidcUnreachableException> { gateway.verify(target) }
+            shouldThrow<AwsOidcUnreachableException> { gateway.roleExists(target) }
+        }
     }
 
     @Test
@@ -1405,10 +1416,10 @@ class AwsEksAccessGatewayTest {
             .awsErrorDetails(AwsErrorDetails.builder().errorCode(code).build())
             .build() as Ec2Exception
 
-    private fun stsException(status: Int, code: String): StsException =
+    private fun stsException(status: Int, code: String, message: String? = null): StsException =
         StsException.builder()
             .statusCode(status)
-            .awsErrorDetails(AwsErrorDetails.builder().errorCode(code).build())
+            .awsErrorDetails(AwsErrorDetails.builder().errorCode(code).errorMessage(message).build())
             .build() as StsException
 
     private fun associated(policyArn: String, scope: AccessScope): AssociatedAccessPolicy =

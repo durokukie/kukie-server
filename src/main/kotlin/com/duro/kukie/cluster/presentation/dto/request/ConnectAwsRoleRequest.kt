@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import java.util.UUID
 
-/** 템플릿 v7 스택의 출력 RoleArn 과 스택을 만들 때 고른 파라미터(AccessLevel·GpuNodeControl·GpuClusterPattern). */
+/** 템플릿 v7 스택의 출력 RoleArn·AccessLevel·GpuNodeControl·GpuClusterPattern(마지막은 적었을 때만 출력에 있다). */
 data class ConnectAwsRoleRequest(
     @field:NotBlank @field:Size(max = 200) val roleArn: String,
     val accessLevel: AccessLevel,
