@@ -4,6 +4,7 @@ import com.duro.kukie.actionplan.domain.ActionPlanRepository
 import com.duro.kukie.chat.domain.ChatRunRepository
 import com.duro.kukie.chat.domain.ChatSessionRepository
 import com.duro.kukie.cluster.domain.AwsConnectionRepository
+import com.duro.kukie.cluster.domain.OciConnectionRepository
 import com.duro.kukie.cluster.domain.ClusterRepository
 import com.duro.kukie.report.domain.ReportRepository
 import com.duro.kukie.team.domain.TeamInvitationRepository
@@ -20,6 +21,7 @@ class DeleteTeamService(
     private val teamInvitationRepository: TeamInvitationRepository,
     private val clusterRepository: ClusterRepository,
     private val awsConnectionRepository: AwsConnectionRepository,
+    private val ociConnectionRepository: OciConnectionRepository,
     private val chatSessionRepository: ChatSessionRepository,
     private val chatRunRepository: ChatRunRepository,
     private val actionPlanRepository: ActionPlanRepository,
@@ -40,6 +42,7 @@ class DeleteTeamService(
         reportRepository.deleteAllByTeamId(teamId)
         clusterRepository.deleteAllByTeamId(teamId)
         awsConnectionRepository.deleteAllByTeamId(teamId)
+        ociConnectionRepository.deleteAllByTeamId(teamId)
         teamInvitationRepository.deleteAllByTeamId(teamId)
         teamMembershipRepository.deleteAllByTeamId(teamId)
         teamRepository.deleteById(teamId)

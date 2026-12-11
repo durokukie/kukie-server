@@ -32,6 +32,10 @@ class UpdateClusterService(
         if (current.provider == ClusterProvider.EKS && (command.kubeconfig != null || command.namespace != null)) {
             throw ClusterProviderMismatchException()
         }
+        // OKE 는 Oracle 계정 연결로 토큰을 만들므로 kubeconfig 로 바꾸면 연결이 끊긴다. 권한은 클러스터 전체라 namespace 는 바꿀 수 있다
+        if (current.provider == ClusterProvider.OKE && command.kubeconfig != null) {
+            throw ClusterProviderMismatchException(OKE_KUBECONFIG)
+        }
         val parsed = command.kubeconfig?.let { kubeconfigParser.parse(it, command.context) }
 
         return transactionTemplate.execute {
@@ -57,5 +61,9 @@ class UpdateClusterService(
 
             ClusterResponse.from(clusterRepository.saveAndFlushOrThrowTaken(cluster))
         }
+    }
+
+    private companion object {
+        const val OKE_KUBECONFIG = "Oracle 계정으로 연결한 OKE 클러스터는 kubeconfig 를 바꿀 수 없습니다. 다시 등록해 주세요."
     }
 }

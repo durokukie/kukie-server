@@ -34,6 +34,10 @@ class FakeBeansConfig {
 
     @Bean
     @Primary
+    fun fakeOciAccessGateway(): FakeOciAccessGateway = FakeOciAccessGateway()
+
+    @Bean
+    @Primary
     fun fakeGitHubAppGateway(): FakeGitHubAppGateway = FakeGitHubAppGateway()
 
     @Bean

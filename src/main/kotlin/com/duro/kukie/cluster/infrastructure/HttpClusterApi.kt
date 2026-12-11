@@ -1,6 +1,7 @@
 package com.duro.kukie.cluster.infrastructure
 
 import com.duro.kukie.cluster.application.EksCredential
+import com.duro.kukie.cluster.application.OciConnections
 import com.duro.kukie.cluster.application.port.out.ApiServerAddressChecker
 import com.duro.kukie.cluster.application.port.out.ClusterApi
 import com.duro.kukie.cluster.application.port.out.CredentialCipher
@@ -24,6 +25,7 @@ class HttpClusterApi(
     private val credentialCipher: CredentialCipher,
     private val eksAccessGateway: EksAccessGateway,
     private val apiServerAddressChecker: ApiServerAddressChecker,
+    private val ociConnections: OciConnections,
 ) : ClusterApi {
 
     override fun <T> read(cluster: Cluster, block: (ClusterApi.Session) -> T): T {
@@ -35,6 +37,7 @@ class HttpClusterApi(
         val stored = credentialCipher.decrypt(cluster.credential)
         val token = when (cluster.provider) {
             ClusterProvider.EKS -> EksCredential.from(stored).let { eksAccessGateway.issueToken(it.target, it.region, it.clusterName) }
+            ClusterProvider.OKE -> ociConnections.issueToken(cluster, stored)
             ClusterProvider.GENERIC -> stored[TOKEN]
         }
         val base = cluster.apiServer.trimEnd('/')

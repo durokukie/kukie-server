@@ -17,9 +17,10 @@ class GetClusterConnectionService(
     private val clusterPermission: ClusterPermission,
     private val credentialCipher: CredentialCipher,
     private val eksAccessGateway: EksAccessGateway,
+    private val ociConnections: OciConnections,
 ) {
 
-    /** EKS 토큰을 만들려고 AWS 를 부르는 동안 DB 연결을 쥐지 않게 트랜잭션을 걸지 않는다. */
+    /** EKS·OKE 토큰을 만들려고 AWS·OCI 를 부르는 동안 DB 연결을 쥐지 않게 트랜잭션을 걸지 않는다. */
     operator fun invoke(clusterId: UUID, userId: UUID, expectedFingerprint: String?): ClusterConnectionResponse {
         val cluster = clusterPermission.requireReadable(clusterId, userId)
         if (!expectedFingerprint.isNullOrBlank() && expectedFingerprint != cluster.fingerprint) {
@@ -34,6 +35,7 @@ class GetClusterConnectionService(
                 requireNamespace(cluster, it)
                 mapOf("token" to token)
             }
+            ClusterProvider.OKE -> mapOf("token" to ociConnections.issueToken(cluster, stored))
         }
 
         return ClusterConnectionResponse.of(cluster, credential)
