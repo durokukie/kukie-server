@@ -118,6 +118,6 @@ class AwsAccessTemplateTest {
         filled.filterIndexed { index, _ -> index !in inserted } shouldBe originalLines
         // 템플릿의 AllowedPattern 에도 맞는다
         values.getValue("KukieIssuerUrl") shouldMatch
-            Regex("^https://(dev\\.)?durokukie\\.com/oidc/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+            Regex("^https://((dev|oci)\\.)?durokukie\\.com/oidc/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     }
 }

@@ -24,9 +24,9 @@ Parameters:
   # Kukie fills the three below for the connection; they are only right for the team that downloaded the file.
   KukieIssuerUrl:
     Type: String
-    # Kukie's own hosts only (prod and dev): whoever controls the issuer can sign tokens for the role, so a changed
-    # host must not pass.
-    AllowedPattern: "^https://(dev\\.)?durokukie\\.com/oidc/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    # Kukie's own hosts only (prod, dev and the OCI trial host oci.durokukie.com until the cutover): whoever controls the
+    # issuer can sign tokens for the role, so a changed host must not pass.
+    AllowedPattern: "^https://((dev|oci)\\.)?durokukie\\.com/oidc/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     Description: Kukie 팀의 토큰 발급자 주소입니다. 바꾸지 마세요. (Your Kukie team's token issuer; do not change.)
   KukieSubject:
     Type: String
