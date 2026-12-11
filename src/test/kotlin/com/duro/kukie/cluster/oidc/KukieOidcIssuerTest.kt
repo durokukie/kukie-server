@@ -1,5 +1,6 @@
 package com.duro.kukie.cluster.oidc
 
+import com.duro.kukie.global.config.properties.ClusterOciProperties
 import com.duro.kukie.global.config.properties.KukieOidcProperties
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.security.Jwks
@@ -11,7 +12,12 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
+import java.nio.file.Files
 import java.security.KeyPair
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
 import java.security.KeyPairGenerator
 import java.security.PublicKey
 import java.security.spec.ECGenParameterSpec
@@ -131,6 +137,77 @@ class KukieOidcIssuerTest {
         Jwts.parser().verifyWith(publicJwks(issuer).single().toKey() as PublicKey).build()
             .parseSignedClaims(token).payload.issuer shouldBe "http://localhost:5173/oidc/$teamId"
     }
+
+    @Test
+    fun `OCI 토큰은 identity domain 을 대상으로 하고 OCI 키가 있으면 그 RSA 키로 서명하며 JWKS 에 두 키가 모두 실린다`() {
+        // given
+        val rsa = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val issuer = KukieOidcIssuer(
+            KukieOidcProperties(issuerBaseUrl = "https://durokukie.com/oidc", signingKey = privatePem(ecKeyPair())),
+            ClusterOciProperties(signingKey = privatePem(rsa)),
+        )
+
+        // when
+        val token = issuer.issueForOci(teamId, "https://idcs-abc.identity.oraclecloud.com")
+
+        // then
+        decodedJson(token, 0)["alg"] shouldBe "RS256"
+        decodedJson(token, 1)["aud"] shouldBe "https://idcs-abc.identity.oraclecloud.com"
+        val jwks = publicJwks(issuer)
+        jwks.map { it.algorithm } shouldContainExactly listOf("ES256", "RS256")
+        val claims = Jwts.parser().verifyWith(jwks.single { it.id == decodedJson(token, 0)["kid"] }.toKey() as PublicKey).build()
+            .parseSignedClaims(token).payload
+        claims.subject shouldBe "kukie:team:$teamId"
+        claims.issuer shouldBe "https://durokukie.com/oidc/$teamId"
+        decodedJson(issuer.issue(teamId), 0)["alg"] shouldBe "ES256"
+        issuer.ociPublicCertificate shouldBe null
+    }
+
+    @Test
+    fun `인증서 방식이면 OCI 서명 키와 짝인 인증서만 받는다`() {
+        // given
+        val (key, certificate) = selfSigned()
+        val (_, otherCertificate) = selfSigned()
+
+        // when
+        val issuer = ociIssuer(key, ClusterOciProperties.TrustKeyMode.CERTIFICATE, certificatePem(certificate))
+
+        // then
+        issuer.ociPublicCertificate shouldBe Base64.getEncoder().encodeToString(certificate.encoded)
+        shouldThrow<IllegalArgumentException> { ociIssuer(key, ClusterOciProperties.TrustKeyMode.CERTIFICATE, certificatePem(otherCertificate)) }
+        shouldThrow<IllegalArgumentException> { ociIssuer(key, ClusterOciProperties.TrustKeyMode.CERTIFICATE, null) }
+    }
+
+    private fun ociIssuer(key: PrivateKey, mode: ClusterOciProperties.TrustKeyMode, certificate: String?) = KukieOidcIssuer(
+        KukieOidcProperties(issuerBaseUrl = "https://durokukie.com/oidc", signingKey = privatePem(ecKeyPair())),
+        ClusterOciProperties(
+            signingKey = "-----BEGIN PRIVATE KEY-----\n${Base64.getMimeEncoder().encodeToString(key.encoded)}\n-----END PRIVATE KEY-----\n",
+            trustKeyMode = mode,
+            signingCertificate = certificate,
+        ),
+    )
+
+    /** JDK keytool 로 RSA 자체 서명 인증서를 만든다(테스트 의존성 없이). */
+    private fun selfSigned(): Pair<PrivateKey, X509Certificate> {
+        val dir = Files.createTempDirectory("kukie-oci-cert")
+        val store = dir.resolve("store.p12")
+        try {
+            val keytool = "${System.getProperty("java.home")}/bin/keytool"
+            val process = ProcessBuilder(
+                keytool, "-genkeypair", "-alias", "oci", "-keyalg", "RSA", "-keysize", "2048", "-dname", "CN=kukie-test",
+                "-validity", "1", "-storetype", "PKCS12", "-keystore", store.toString(), "-storepass", "changeit", "-keypass", "changeit",
+            ).redirectErrorStream(true).start()
+            process.inputStream.readAllBytes()
+            check(process.waitFor(60, TimeUnit.SECONDS) && process.exitValue() == 0) { "keytool 이 실패했습니다" }
+            val keyStore = KeyStore.getInstance("PKCS12").apply { Files.newInputStream(store).use { load(it, "changeit".toCharArray()) } }
+            return keyStore.getKey("oci", "changeit".toCharArray()) as PrivateKey to keyStore.getCertificate("oci") as X509Certificate
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    private fun certificatePem(certificate: X509Certificate) =
+        "-----BEGIN CERTIFICATE-----\n${Base64.getMimeEncoder().encodeToString(certificate.encoded)}\n-----END CERTIFICATE-----\n"
 
     private fun issuer(pair: KeyPair, additionalPublicKeys: List<String> = emptyList()) = KukieOidcIssuer(
         KukieOidcProperties(
