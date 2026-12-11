@@ -102,6 +102,8 @@ class OciInstallScriptTest {
         calls shouldNotContain "group add-user"
         calls shouldNotContain "app create"
         calls shouldContain "iam policy update --region ap-chuncheon-1 --policy-id ocid1.policy.oc1..policy"
+        // OCI 는 statements 를 바꿀 때 version-date 도 함께 요구한다(2026-12-12 실제 Cloud Shell 에서 거절됨)
+        calls shouldContain "--version-date"
         calls shouldContain "identity-propagation-trust delete --endpoint $DOMAIN --identity-propagation-trust-id trust-old"
         Files.readString(dir.resolve("statements.json")) shouldContain "to inspect compartments in compartment id $COMPARTMENT"
         JsonMapper.builder().build().readTree(Files.readString(dir.resolve("body.json"))).path("compartmentId").asString() shouldBe COMPARTMENT

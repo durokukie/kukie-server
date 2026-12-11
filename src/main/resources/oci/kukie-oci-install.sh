@@ -198,7 +198,8 @@ oci_json oci iam policy list --compartment-id "$TENANCY" --name "$NAME" --all >"
   oci_fail "정책 목록을 읽지 못했습니다"
 POLICY_ID=$(jq -r '.data[0].id // empty' "$WORK/policy.json")
 if [ -n "$POLICY_ID" ]; then
-  oci_json oci iam policy update "${IN_HOME[@]}" --policy-id "$POLICY_ID" --statements "file://$WORK/statements.json" --force \
+  # statements 를 바꿀 때 OCI 는 version-date 도 함께 요구한다(빈 값 = 최신 정책 문법)
+  oci_json oci iam policy update "${IN_HOME[@]}" --policy-id "$POLICY_ID" --statements "file://$WORK/statements.json" --version-date "" --force \
     >/dev/null || oci_fail "IAM 정책을 고치지 못했습니다"
 else
   oci_json oci iam policy create "${IN_HOME[@]}" --compartment-id "$TENANCY" --name "$NAME" \
