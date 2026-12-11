@@ -65,6 +65,7 @@ jobs:
       REGISTRY: 320343233643.dkr.ecr.ap-northeast-2.amazonaws.com
       REPOSITORY: kukie-server
       TAG: dev-${{ github.sha }}
+      OCIR_IMAGE: ord.ocir.io/axpb1p13whhq/kukie-server
 
     steps:
     - uses: actions/checkout@v4
@@ -174,6 +175,29 @@ jobs:
           -f "client_payload[source_sha]=$GITHUB_SHA" \
           -f "client_payload[run_url]=$RUN_URL"
         echo "- manifest 알림 보냄 — 반영은 [kukie-manifest Actions](https://github.com/durokukie/kukie-manifest/actions?query=event%3Arepository_dispatch) 에서 확인" >> "$GITHUB_STEP_SUMMARY"
+    # 같은 이미지를 Oracle OCIR 에도 같은 태그로 올린다 — prod 를 옮길 OKE(Arm 노드)가 여기서 받는다.
+    # ECR 인덱스를 그대로 복사해 두 저장소의 digest 가 같다. dev 반영(kukie-manifest)은 ECR 기준 그대로다.
+    # 알림 뒤에 둬 OCIR 이 실패해도 ECR 기준 반영은 막지 않는다(잡만 빨갛게 남는다).
+    # 출입증: OCIR 전용 사용자 kukie-ocir-push — taewon 구획의 이미지 저장소만 다룬다 (kukie-infra terraform/oci-prod/platform)
+    - name: Log in to OCIR
+      uses: docker/login-action@v3
+      with:
+        registry: ord.ocir.io
+        username: ${{ vars.OCIR_USERNAME }}
+        password: ${{ secrets.OCIR_TOKEN }}
+    - name: Copy the image to OCIR
+      shell: bash
+      env:
+        DIGEST: ${{ steps.push.outputs.digest }}
+      run: |
+        # 원본 하나(인덱스)만 주면 바이트 그대로 옮겨 digest 가 같다. 옛 단일 아키텍처 원본은 인덱스로 감싸져 digest 가 달라지므로 아래에서 실패한다
+        docker buildx imagetools create -t "$OCIR_IMAGE:$TAG" "$REGISTRY/$REPOSITORY@$DIGEST"
+        copied=$(docker buildx imagetools inspect "$OCIR_IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
+        if [ "$copied" != "$DIGEST" ]; then
+          echo "::error::OCIR digest 가 ECR 과 다르다: $copied != $DIGEST"
+          exit 1
+        fi
+        echo "- OCIR: \`$OCIR_IMAGE:$TAG\` (digest 같음)" >> "$GITHUB_STEP_SUMMARY"
 
   # develop 에서 시험한 이미지를 prod 로 올린다 — 다시 굽지 않고 dev-<커밋> 이미지에 prod-<커밋> 태그만 더 붙인다.
   # 찾는 커밋은 main 과 트리가 같은 커밋이다 — main 커밋 자신(fast-forward), 마지막 부모(머지 커밋), develop 끝(squash).
@@ -191,6 +215,8 @@ jobs:
       AWS_REGION: ap-northeast-2
       REPOSITORY: kukie-server
       TAG: prod-${{ github.sha }}
+      REGISTRY: 320343233643.dkr.ecr.ap-northeast-2.amazonaws.com
+      OCIR_IMAGE: ord.ocir.io/axpb1p13whhq/kukie-server
     steps:
     - uses: aws-actions/configure-aws-credentials@v6
       with:
@@ -283,6 +309,33 @@ jobs:
           -f "client_payload[source_sha]=$GITHUB_SHA" \
           -f "client_payload[run_url]=$RUN_URL"
         echo "- manifest 알림 보냄 — kukie-manifest 가 envs/prod digest 를 커밋한다" >> "$GITHUB_STEP_SUMMARY"
+    # 같은 이미지를 Oracle OCIR 에도 같은 태그로 올린다 — prod 를 옮길 OKE(Arm 노드)가 여기서 받는다.
+    # ECR 인덱스를 그대로 복사해 두 저장소의 digest 가 같다. prod digest 알림(kukie-manifest)은 ECR 기준 그대로다.
+    # 알림 뒤에 둬 OCIR 이 실패해도 ECR 기준 반영은 막지 않는다(잡만 빨갛게 남는다).
+    # 출입증: OCIR 전용 사용자 kukie-ocir-push — taewon 구획의 이미지 저장소만 다룬다 (kukie-infra terraform/oci-prod/platform)
+    # 아래 복사가 ECR 인덱스를 읽는다
+    - name: Log in to ECR
+      shell: bash
+      run: aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+    - name: Log in to OCIR
+      uses: docker/login-action@v3
+      with:
+        registry: ord.ocir.io
+        username: ${{ vars.OCIR_USERNAME }}
+        password: ${{ secrets.OCIR_TOKEN }}
+    - name: Copy the image to OCIR
+      shell: bash
+      env:
+        DIGEST: ${{ steps.tag.outputs.digest }}
+      run: |
+        # 원본 하나(인덱스)만 주면 바이트 그대로 옮겨 digest 가 같다. 옛 단일 아키텍처 원본은 인덱스로 감싸져 digest 가 달라지므로 아래에서 실패한다
+        docker buildx imagetools create -t "$OCIR_IMAGE:$TAG" "$REGISTRY/$REPOSITORY@$DIGEST"
+        copied=$(docker buildx imagetools inspect "$OCIR_IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
+        if [ "$copied" != "$DIGEST" ]; then
+          echo "::error::OCIR digest 가 ECR 과 다르다: $copied != $DIGEST"
+          exit 1
+        fi
+        echo "- OCIR: \`$OCIR_IMAGE:$TAG\` (digest 같음)" >> "$GITHUB_STEP_SUMMARY"
 
   dependency-submission:
 
