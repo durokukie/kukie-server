@@ -2,6 +2,7 @@ package com.duro.kukie.cluster.application
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldMatch
 import org.junit.jupiter.api.Test
 
@@ -84,6 +85,38 @@ class AwsAccessTemplateTest {
         val template = "Parameters:\n  ExternalId:\n    Type: String\n"
 
         shouldThrow<IllegalArgumentException> { AwsAccessTemplate.fill(template, mapOf("ExternalId" to "a\"\nb")) }
+    }
+
+    @Test
+    fun `패턴 값과 빈 값은 넣을 수 있다`() {
+        val template = "Parameters:\n  AllowedNamespaces:\n    Type: String\n    Default: \"kukie-*\"\n" +
+            "  GpuClusterPattern:\n    Type: String\n    Default: \"\"\n"
+
+        AwsAccessTemplate.fill(template, mapOf("AllowedNamespaces" to "team-*", "GpuClusterPattern" to "")) shouldBe
+            "Parameters:\n  AllowedNamespaces:\n    Type: String\n    Default: \"team-*\"\n" +
+            "  GpuClusterPattern:\n    Type: String\n    Default: \"\"\n"
+        AwsAccessTemplate.fill(template, mapOf("GpuClusterPattern" to "gpu-?")) shouldContain "    Default: \"gpu-?\"\n"
+    }
+
+    @Test
+    fun `실제 v7 템플릿의 고른 값 파라미터는 Default 줄만 바뀐다`() {
+        // given
+        val original = checkNotNull(javaClass.getResource("/aws/kukie-access-v7.yaml")).readText()
+        val values = mapOf(
+            "AccessLevel" to "limited",
+            "AllowedNamespaces" to "team-*",
+            "GpuNodeControl" to "true",
+            "GpuClusterPattern" to "gpu-*",
+        )
+
+        // when
+        val filled = AwsAccessTemplate.fill(original, values).lines()
+
+        // then — 네 파라미터에는 모두 Default 가 있어 줄 수는 그대로이고, 바뀐 줄은 넷뿐이다
+        val originalLines = original.lines()
+        filled.size shouldBe originalLines.size
+        val changed = filled.indices.filter { filled[it] != originalLines[it] }
+        changed.map { filled[it] } shouldBe values.values.map { "    Default: \"$it\"" }
     }
 
     @Test
