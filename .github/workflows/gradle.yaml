@@ -336,6 +336,32 @@ jobs:
           exit 1
         fi
         echo "- OCIR: \`$OCIR_IMAGE:$TAG\` (digest 같음)" >> "$GITHUB_STEP_SUMMARY"
+    # OCIR 에 같은 digest 가 생긴 뒤에만 OCI prod(kukie-manifest envs/oci-prod)를 바꾸게 따로 알린다. 복사가 실패하면 위에서 멈춰 알리지 않는다
+    - name: Notify kukie-manifest (OCI prod)
+      if: steps.guard.outputs.latest == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.bot.outputs.token }}
+        REPO_TOKEN: ${{ github.token }}
+        APP: kukie-server
+        DIGEST: ${{ steps.tag.outputs.digest }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        # OCIR 복사에 시간이 걸리는 사이 더 새 main 실행이 먼저 알렸으면 옛 digest 로 되돌리지 않게 한 번 더 본다
+        # (kukie-manifest 도 옛 커밋을 거르지만 비공개 레포는 순서를 못 읽는다)
+        head=$(GH_TOKEN="$REPO_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+        if [ "$head" != "$GITHUB_SHA" ]; then
+          echo "::notice::main 이 ${head:0:7} 로 앞서가 OCI prod 알림을 건너뛴다"
+          exit 0
+        fi
+        gh api repos/durokukie/kukie-manifest/dispatches \
+          -f event_type=oci-prod-image-pushed \
+          -f "client_payload[app]=$APP" \
+          -f "client_payload[digest]=$DIGEST" \
+          -f "client_payload[source_repo]=$GITHUB_REPOSITORY" \
+          -f "client_payload[source_sha]=$GITHUB_SHA" \
+          -f "client_payload[run_url]=$RUN_URL"
+        echo "- OCI prod 알림 보냄 — kukie-manifest 가 envs/oci-prod digest 를 커밋한다" >> "$GITHUB_STEP_SUMMARY"
 
   dependency-submission:
 
