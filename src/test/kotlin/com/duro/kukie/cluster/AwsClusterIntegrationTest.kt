@@ -90,7 +90,7 @@ class AwsClusterIntegrationTest : IntegrationTest() {
         }.andExpect {
             status { isOk() }
             jsonPath("$.createStackUrl") {
-                value("https://ap-northeast-2.console.aws.amazon.com/cloudformation/home?region=ap-northeast-2#/stacks/create")
+                value("https://ap-northeast-2.console.aws.amazon.com/cloudformation/home?region=ap-northeast-2#/stacks/create/template")
             }
         }.andReturn().response.contentAsString
 
