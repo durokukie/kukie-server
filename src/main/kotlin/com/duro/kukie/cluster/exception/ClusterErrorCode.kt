@@ -73,7 +73,7 @@ enum class ClusterErrorCode(
     CLUSTER_API_UNREACHABLE(
         HttpStatus.BAD_GATEWAY,
         "Kukie 서버가 클러스터 API 주소에 닿지 못했습니다. API 엔드포인트가 접근 허용 IP 목록(OKE 보안 규칙·NSG 등)으로 " +
-            "막혀 있다면 Kukie 서버에서 나가는 IP 를 허용해 주세요(주소는 Kukie 에 문의). 사설 엔드포인트라면 Kukie 가 그 네트워크 안에 있어야 합니다.",
+            "막혀 있다면 Kukie 서버에서 나가는 IP 를 허용해 주세요. 사설 엔드포인트라면 Kukie 가 그 네트워크 안에 있어야 합니다.",
     ),
     CLUSTER_TOKEN_REJECTED(
         HttpStatus.BAD_REQUEST,

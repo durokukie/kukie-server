@@ -219,7 +219,8 @@ class ClusterIntegrationTest : IntegrationTest() {
             status { isBadRequest() }
             jsonPath("$.code") { value(ClusterErrorCode.KUBECONFIG_REJECTED.code) }
             jsonPath("$.message") { value(containsString("외부 인증 프로그램")) }
-            jsonPath("$.message") { value(containsString("kukie-access/sa-token-v1.yaml")) }
+            // AWS S3 가 아니라 Kukie 웹이 내는 사본을 가리킨다
+            jsonPath("$.message") { value(containsString("kubectl apply -f http://localhost:5173/kukie-access/sa-token-v1.yaml")) }
         }
         clusterRepository.count() shouldBe 0
     }
@@ -802,6 +803,22 @@ class ClusterIntegrationTest : IntegrationTest() {
             status { isForbidden() }
             jsonPath("$.code") { value(TeamErrorCode.NOT_TEAM_ADMIN.code) }
         }
+    }
+
+    @Test
+    fun `로그인한 사용자는 Kukie 가 나가는 주소를 받는다`() {
+        // given: application-test.yaml 의 cluster.egress-cidrs
+        val me = loggedInUser()
+
+        // when & then
+        mockMvc.get("/clusters/egress") {
+            authorization(me.accessToken)
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.egressCidrs[0]") { value("203.0.113.7/32") }
+            jsonPath("$.egressCidrs[1]") { value("198.51.100.8/32") }
+        }
+        mockMvc.get("/clusters/egress").andExpect { status { isUnauthorized() } }
     }
 
     private fun activeConnections(): Int =

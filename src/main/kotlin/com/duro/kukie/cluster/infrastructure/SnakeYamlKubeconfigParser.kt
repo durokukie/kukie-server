@@ -4,6 +4,7 @@ import com.duro.kukie.cluster.application.port.out.ApiServerAddressChecker
 import com.duro.kukie.cluster.application.port.out.KubeconfigParser
 import com.duro.kukie.cluster.application.port.out.ParsedKubeconfig
 import com.duro.kukie.cluster.exception.KubeconfigRejectedException
+import com.duro.kukie.global.config.properties.WebAppProperties
 import org.springframework.stereotype.Component
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
@@ -13,7 +14,11 @@ import org.yaml.snakeyaml.error.YAMLException
 @Component
 class SnakeYamlKubeconfigParser(
     private val apiServerAddressChecker: ApiServerAddressChecker,
+    webAppProperties: WebAppProperties,
 ) : KubeconfigParser {
+
+    /** 웹(kukie-electron)이 정적 파일로 내는 kukie-infra customer-templates/sa-token-v1.yaml 사본이다. */
+    private val saTokenTemplateUrl = "${webAppProperties.url.trimEnd('/')}/kukie-access/sa-token-v1.yaml"
 
     override fun parse(kubeconfig: String, contextName: String?): ParsedKubeconfig {
         val document = load(kubeconfig)
@@ -89,7 +94,7 @@ class SnakeYamlKubeconfigParser(
             !user.containsKey("exec"),
             "외부 인증 프로그램(exec)을 쓰는 kubeconfig 는 받지 않습니다. OKE·GKE·EKS 와 Entra ID 연동 AKS 가 만들어 주는 " +
                 "kubeconfig 가 이 방식입니다(oci·gke-gcloud-auth-plugin·aws·kubelogin 이 짧은 토큰을 그때그때 만듭니다). 클러스터에 Kukie 용 " +
-                "ServiceAccount 토큰을 만들어 토큰 kubeconfig 로 등록하세요: kubectl apply -f $SA_TOKEN_TEMPLATE_URL " +
+                "ServiceAccount 토큰을 만들어 토큰 kubeconfig 로 등록하세요: kubectl apply -f $saTokenTemplateUrl " +
                 "— 권한 고르기와 kubeconfig 만드는 명령은 그 파일 맨 위 주석에 있습니다",
         )
         ensure(!user.containsKey("auth-provider"), "auth-provider 방식은 아직 지원하지 않습니다")
@@ -132,10 +137,6 @@ class SnakeYamlKubeconfigParser(
 
     companion object {
         private const val DEFAULT_NAMESPACE = "default"
-
-        /** kukie-infra terraform/github-actions-foundation(customer-templates.tf)이 게시하는 파일이다. */
-        private const val SA_TOKEN_TEMPLATE_URL =
-            "https://kukie-templates-320343233643-ap-northeast-2.s3.ap-northeast-2.amazonaws.com/kukie-access/sa-token-v1.yaml"
 
         private val STRICT_BASE64 = Regex("(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
     }

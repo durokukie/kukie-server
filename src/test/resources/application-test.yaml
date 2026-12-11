@@ -21,6 +21,7 @@ github-app:
 
 cluster:
   credential-key: dGVzdC1jcmVkZW50aWFsLWtleS0zMi1ieXRlcy1vayE=
+  egress-cidrs: 203.0.113.7/32,198.51.100.8/32
 
 hosting:
   github-app: kukie-hosting-test

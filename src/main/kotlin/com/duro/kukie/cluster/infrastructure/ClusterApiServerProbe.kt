@@ -8,6 +8,7 @@ import com.duro.kukie.cluster.domain.Cluster
 import com.duro.kukie.cluster.exception.ClusterApiUnreachableException
 import com.duro.kukie.cluster.exception.ClusterTokenRejectedException
 import com.duro.kukie.cluster.exception.NamespaceNotFoundException
+import com.duro.kukie.global.config.properties.ClusterProperties
 import org.springframework.stereotype.Component
 import java.io.IOException
 import java.util.UUID
@@ -18,6 +19,7 @@ import javax.net.ssl.SSLException
 class ClusterApiServerProbe(
     private val clusterApi: ClusterApi,
     private val credentialCipher: CredentialCipher,
+    private val clusterProperties: ClusterProperties,
 ) : ApiServerProbe {
 
     override fun check(kubeconfig: ParsedKubeconfig, namespace: String) {
@@ -40,7 +42,7 @@ class ClusterApiServerProbe(
         } catch (_: SSLException) {
             throw ClusterTokenRejectedException("클러스터의 TLS 인증서를 kubeconfig 의 CA 로 확인하지 못했습니다.")
         } catch (_: IOException) {
-            throw ClusterApiUnreachableException(kubeconfig.apiServer)
+            throw ClusterApiUnreachableException(kubeconfig.apiServer, clusterProperties.egressCidrs)
         }
         when (status) {
             in 200..299 -> Unit

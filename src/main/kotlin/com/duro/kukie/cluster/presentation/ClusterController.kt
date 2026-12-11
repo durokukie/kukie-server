@@ -10,8 +10,10 @@ import com.duro.kukie.cluster.application.UpdateClusterService
 import com.duro.kukie.cluster.presentation.dto.request.RegisterClusterRequest
 import com.duro.kukie.cluster.presentation.dto.request.UpdateClusterRequest
 import com.duro.kukie.cluster.presentation.dto.response.ClusterConversationCountResponse
+import com.duro.kukie.cluster.presentation.dto.response.ClusterEgressResponse
 import com.duro.kukie.cluster.presentation.dto.response.ClusterResponse
 import com.duro.kukie.cluster.presentation.dto.response.ClusterSetupResponse
+import com.duro.kukie.global.config.properties.ClusterProperties
 import com.duro.kukie.global.security.AuthUser
 import com.duro.kukie.global.security.Authenticated
 import jakarta.validation.Valid
@@ -39,6 +41,7 @@ class ClusterController(
     private val updateClusterService: UpdateClusterService,
     private val deleteClusterService: DeleteClusterService,
     private val getClusterConversationCountService: GetClusterConversationCountService,
+    private val clusterProperties: ClusterProperties,
 ) : ClusterControllerDocs {
 
     @PostMapping
@@ -55,6 +58,11 @@ class ClusterController(
         @RequestParam(required = false) teamId: UUID?,
     ): ResponseEntity<List<ClusterResponse>> {
         return ResponseEntity.ok(getClustersService(userId, teamId))
+    }
+
+    @GetMapping("/egress")
+    override fun getClusterEgress(): ResponseEntity<ClusterEgressResponse> {
+        return ResponseEntity.ok(ClusterEgressResponse(clusterProperties.egressCidrs))
     }
 
     @GetMapping("/{clusterId}")

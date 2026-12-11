@@ -89,6 +89,9 @@ anthropic:
 cluster:
   credential-key: ${KUKIE_CREDENTIAL_KEY}
   allow-local: false
+  # Kukie 가 고객 클러스터 API 로 나가는 공인 주소(쉼표로 나눈 CIDR, 예: 203.0.113.10/32). 환경마다 NAT 주소가 다르다.
+  # 고객이 API 에 IP 제한을 걸었으면 이 주소를 허용해야 해서 연결 화면과 CLUSTER_API_UNREACHABLE 오류에 싣는다. 비우면 싣지 않는다
+  egress-cidrs: ${KUKIE_EGRESS_CIDRS:}
   aws:
     stack-name: kukie-access
     console-region: ap-northeast-2
