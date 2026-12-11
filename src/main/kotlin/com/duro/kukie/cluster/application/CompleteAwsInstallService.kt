@@ -26,9 +26,9 @@ class CompleteAwsInstallService(
 
     operator fun invoke(code: String, accountId: String): String {
         val ticket = awsInstallCodeRepository.findOrThrow(code)
-        val codeHash = AwsInstallCodes.hash(code)
+        val codeHash = InstallCodes.hash(code)
         // 시도마다 고객 계정의 STS 를 부르므로 한 코드로 끝없이 부르지 못하게 한다
-        if (awsInstallCodeRepository.countAttempt(codeHash, AwsInstallCodes.TTL) > AwsInstallCodes.MAX_ATTEMPTS) {
+        if (awsInstallCodeRepository.countAttempt(codeHash, InstallCodes.TTL) > InstallCodes.MAX_ATTEMPTS) {
             throw AwsInstallTooManyAttemptsException()
         }
         val connection = awsConnectionRepository.findByIdOrNull(ticket.connectionId) ?: throw AwsInstallCodeNotFoundException()

@@ -5,7 +5,6 @@ import com.duro.kukie.cluster.domain.AwsInstallCodeRepository
 import com.duro.kukie.cluster.domain.AwsInstallTicket
 import com.duro.kukie.cluster.domain.AwsStackOptions
 import org.springframework.data.redis.core.StringRedisTemplate
-import org.springframework.data.redis.core.script.RedisScript
 import org.springframework.stereotype.Repository
 import java.time.Duration
 import java.util.UUID
@@ -16,13 +15,16 @@ import java.util.UUID
  */
 @Repository
 class RedisAwsInstallCodeRepository(
-    private val redisTemplate: StringRedisTemplate,
+    redisTemplate: StringRedisTemplate,
 ) : AwsInstallCodeRepository {
+
+    private val store = RedisInstallCodeStore(redisTemplate, KEY_PREFIX)
 
     override fun replace(codeHash: String, ticket: AwsInstallTicket, ttl: Duration) {
         val options = ticket.options
-        redisTemplate.opsForHash<String, String>().putAll(
-            codeKey(codeHash),
+        store.replace(
+            codeHash,
+            owner(ticket.connectionId),
             buildMap {
                 put(CONNECTION_ID, ticket.connectionId.toString())
                 put(ISSUED_BY, ticket.issuedBy.toString())
@@ -31,17 +33,12 @@ class RedisAwsInstallCodeRepository(
                 put(GPU_NODE_CONTROL, options.gpuNodeControl.toString())
                 options.gpuClusterPattern?.let { put(GPU_CLUSTER_PATTERN, it) }
             },
+            ttl,
         )
-        redisTemplate.expire(codeKey(codeHash), ttl)
-        // 앞서 발급한 코드는 더 쓰지 못하게 지운다
-        val previous = redisTemplate.opsForValue().getAndSet(connectionKey(ticket.connectionId), codeHash)
-        redisTemplate.expire(connectionKey(ticket.connectionId), ttl)
-        if (previous != null && previous != codeHash) redisTemplate.delete(listOf(codeKey(previous), attemptKey(previous)))
     }
 
     override fun find(codeHash: String): AwsInstallTicket? {
-        val fields = redisTemplate.opsForHash<String, String>().entries(codeKey(codeHash))
-        if (fields.isEmpty()) return null
+        val fields = store.find(codeHash) ?: return null
         return try {
             AwsInstallTicket(
                 connectionId = UUID.fromString(fields.getValue(CONNECTION_ID)),
@@ -59,20 +56,11 @@ class RedisAwsInstallCodeRepository(
         }
     }
 
-    override fun delete(codeHash: String, connectionId: UUID) {
-        redisTemplate.delete(listOf(codeKey(codeHash), attemptKey(codeHash)))
-        // 그사이 새 코드를 발급했으면 그 코드의 연결 표시는 남긴다
-        redisTemplate.execute(DELETE_IF_SAME, listOf(connectionKey(connectionId)), codeHash)
-    }
+    override fun delete(codeHash: String, connectionId: UUID) = store.delete(codeHash, owner(connectionId))
 
-    override fun countAttempt(codeHash: String, ttl: Duration): Long =
-        redisTemplate.execute(COUNT, listOf(attemptKey(codeHash)), ttl.seconds.toString()) ?: Long.MAX_VALUE
+    override fun countAttempt(codeHash: String, ttl: Duration): Long = store.countAttempt(codeHash, ttl)
 
-    private fun codeKey(codeHash: String) = "$KEY_PREFIX$codeHash"
-
-    private fun attemptKey(codeHash: String) = "${KEY_PREFIX}attempts:$codeHash"
-
-    private fun connectionKey(connectionId: UUID) = "${KEY_PREFIX}connection:$connectionId"
+    private fun owner(connectionId: UUID) = "connection:$connectionId"
 
     companion object {
         private const val KEY_PREFIX = "aws-install-code:"
@@ -82,23 +70,5 @@ class RedisAwsInstallCodeRepository(
         private const val ALLOWED_NAMESPACES = "allowedNamespaces"
         private const val GPU_NODE_CONTROL = "gpuNodeControl"
         private const val GPU_CLUSTER_PATTERN = "gpuClusterPattern"
-
-        // 첫 시도가 창을 연다. 셈과 만료를 한 번에 해서, 만료가 빠진 키가 영구히 남지 않는다
-        private val COUNT = RedisScript.of<Long>(
-            """
-            local count = redis.call('INCR', KEYS[1])
-            if count == 1 or redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end
-            return count
-            """.trimIndent(),
-            Long::class.java,
-        )
-
-        private val DELETE_IF_SAME = RedisScript.of<Long>(
-            """
-            if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
-            return 0
-            """.trimIndent(),
-            Long::class.java,
-        )
     }
 }

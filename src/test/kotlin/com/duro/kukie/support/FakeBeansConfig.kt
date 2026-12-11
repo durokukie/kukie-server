@@ -68,6 +68,10 @@ class FakeBeansConfig {
     @Primary
     fun fakeClusterMetricsReader(): FakeClusterMetricsReader = FakeClusterMetricsReader()
 
+    @Bean
+    @Primary
+    fun fakeApiServerProbe(): FakeApiServerProbe = FakeApiServerProbe()
+
     /** 커밋 직후 같은 스레드에서 만들어, 요청이 돌아오면 보고서가 완성돼 있다. */
     @Bean
     @Primary
