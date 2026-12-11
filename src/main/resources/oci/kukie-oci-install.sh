@@ -3,7 +3,7 @@
 # Kukie 서버가 연결 코드마다 이 파일의 칸(중괄호 두 겹)을 채워 준다(코드·주소·팀 발급자만 들어 있고 비밀 값은 없다).
 #
 #  1. 테넌시·홈 리전·구독한 리전·Default identity domain 주소를 읽는다
-#  2. Kukie 에 줄 범위를 고른다: 테넌시 전체(기본) 또는 컴파트먼트 하나(KUKIE_OCI_COMPARTMENT=tenancy|<ocid> 를 주면 묻지 않는다)
+#  2. 범위: AWS 계정 연결처럼 기본은 묻지 않고 테넌시 전체다. 좁히려면 KUKIE_OCI_COMPARTMENT=<컴파트먼트 OCID>, 목록에서 고르려면 KUKIE_OCI_COMPARTMENT=ask
 #  3. Kukie 전용 서비스 사용자·그룹·IAM 정책(OKE 관리, 단 클러스터 만들기·고치기·지우기는 뺀다)을 만든다
 #  4. 기밀 앱(client credentials)과, Kukie 팀 토큰을 그 서비스 사용자로 맞바꾸게 하는 Identity Propagation Trust 를 만든다
 #  5. Kukie 에 알린다. Kukie 가 실제로 토큰을 맞바꾸고 OKE 목록을 읽어 본 뒤 저장한다
@@ -33,6 +33,19 @@ done
 umask 077
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+
+# Kukie 에 JSON 을 보낸다. OCI Cloud Shell 의 curl 은 오래돼 --fail-with-body 가 없어, 상태 코드를 직접 보고 503 이면 다시 보낸다.
+# 본문(비밀값 포함)은 표준 입력으로만 넘긴다. $1 = 주소, $2 = 최대 시도 횟수
+post_json() {
+  local body attempt=1 code
+  body=$(cat)
+  while :; do
+    code=$(printf '%s' "$body" | curl -sS -o "$WORK/response" -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @- "$1") || code=000
+    if [ "${code:0:1}" = 2 ]; then cat "$WORK/response"; return 0; fi
+    if [ "$code" = 503 ] && [ "$attempt" -lt "$2" ]; then attempt=$((attempt + 1)); sleep 5; continue; fi
+    cat "$WORK/response" 2>/dev/null; return 1
+  done
+}
 
 # 사용자에게 묻는다. 스크립트를 <(curl …) 로 받아 돌리므로 터미널(/dev/tty)에서 읽는다
 ask() {
@@ -84,8 +97,8 @@ DOMAIN=(--endpoint "$DOMAIN_URL")
 IN_HOME=(--region "$HOME_REGION")
 
 # ── 2. 범위 ──────────────────────────────────────────────────
-SCOPE="${KUKIE_OCI_COMPARTMENT:-}"
-if [ -z "$SCOPE" ]; then
+SCOPE="${KUKIE_OCI_COMPARTMENT:-tenancy}"
+if [ "$SCOPE" = ask ]; then
   printf '\n'
   say "Kukie 에 줄 범위를 고르세요. 범위 안의 OKE 클러스터를 Kukie 가 관리합니다(클러스터 만들기·고치기·지우기는 빼고)."
   printf '   1) 테넌시 전체 (기본)\n   2) 컴파트먼트 하나\n\n'
@@ -251,7 +264,7 @@ if ! result=$(jq -n --slurpfile app "$WORK/app-secret.json" \
   --arg domainUrl "$DOMAIN_URL" --arg compartmentId "$COMPARTMENT" --arg serviceUserId "$USER_OCID" --arg trustId "$TRUST_ID" \
   '{tenancyId: $tenancyId, homeRegion: $homeRegion, regions: $regions, domainUrl: $domainUrl, compartmentId: $compartmentId,
     serviceUserId: $serviceUserId, clientId: $app[0].data.name, clientSecret: $app[0].data."client-secret", trustId: $trustId}' |
-  curl -sS --fail-with-body --retry 24 --retry-delay 5 -H 'Content-Type: application/json' --data-binary @- "$KUKIE_INSTALL_URL/complete"); then
+  post_json "$KUKIE_INSTALL_URL/complete" 24); then
   printf '%s\n' "${result:-Kukie: 연결 요청이 실패했습니다. 같은 명령을 다시 붙여 넣어 주세요.}" >&2
   exit 1
 fi

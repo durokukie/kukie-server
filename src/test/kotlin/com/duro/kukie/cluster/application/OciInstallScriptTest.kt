@@ -202,11 +202,15 @@ class OciInstallScriptTest {
         const val SECRET = "idcscs-super-secret"
 
         // 표준 입력(본문)을 남기고, 명령 줄 인자를 따로 남겨 secret 이 없는지 본다
+        // 스크립트는 -o <파일> -w '%{http_code}' 로 응답 본문과 상태 코드를 따로 받는다(Cloud Shell 의 오래된 curl 에 --fail-with-body 가 없다)
         val FAKE_CURL = """
             |#!/usr/bin/env bash
             |printf '%s\n' "${'$'}*" >"${'$'}FAKE/curl-args"
+            |out=
+            |while [ "${'$'}#" -gt 0 ]; do [ "${'$'}1" = -o ] && out="${'$'}2"; shift; done
             |cat >"${'$'}FAKE/body.json"
-            |echo 'Kukie: 연결했습니다'
+            |echo 'Kukie: 연결했습니다' >"${'$'}out"
+            |printf 200
             |""".trimMargin()
     }
 }
