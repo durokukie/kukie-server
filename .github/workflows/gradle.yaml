@@ -342,10 +342,18 @@ jobs:
       shell: bash
       env:
         GH_TOKEN: ${{ steps.bot.outputs.token }}
+        REPO_TOKEN: ${{ github.token }}
         APP: kukie-server
         DIGEST: ${{ steps.tag.outputs.digest }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
+        # OCIR 복사에 시간이 걸리는 사이 더 새 main 실행이 먼저 알렸으면 옛 digest 로 되돌리지 않게 한 번 더 본다
+        # (kukie-manifest 도 옛 커밋을 거르지만 비공개 레포는 순서를 못 읽는다)
+        head=$(GH_TOKEN="$REPO_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+        if [ "$head" != "$GITHUB_SHA" ]; then
+          echo "::notice::main 이 ${head:0:7} 로 앞서가 OCI prod 알림을 건너뛴다"
+          exit 0
+        fi
         gh api repos/durokukie/kukie-manifest/dispatches \
           -f event_type=oci-prod-image-pushed \
           -f "client_payload[app]=$APP" \
