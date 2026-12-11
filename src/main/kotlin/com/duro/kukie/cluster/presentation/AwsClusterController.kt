@@ -5,14 +5,18 @@ import com.duro.kukie.cluster.application.DisconnectAwsConnectionService
 import com.duro.kukie.cluster.application.GetAwsAccessTemplateService
 import com.duro.kukie.cluster.application.GetAwsConnectionsService
 import com.duro.kukie.cluster.application.GetEksCandidatesService
+import com.duro.kukie.cluster.application.IssueAwsInstallCodeService
 import com.duro.kukie.cluster.application.RegisterEksClusterService
 import com.duro.kukie.cluster.application.StartAwsConnectionService
+import com.duro.kukie.cluster.presentation.dto.request.AwsTemplateOptionsRequest
 import com.duro.kukie.cluster.presentation.dto.request.ConnectAwsRoleRequest
 import com.duro.kukie.cluster.presentation.dto.request.GetEksCandidatesRequest
+import com.duro.kukie.cluster.presentation.dto.request.IssueAwsInstallCodeRequest
 import com.duro.kukie.cluster.presentation.dto.request.RegisterEksClusterRequest
 import com.duro.kukie.cluster.presentation.dto.request.StartAwsConnectionRequest
 import com.duro.kukie.cluster.presentation.dto.response.AwsConnectionResponse
 import com.duro.kukie.cluster.presentation.dto.response.AwsDisconnectionResponse
+import com.duro.kukie.cluster.presentation.dto.response.AwsInstallCodeResponse
 import com.duro.kukie.cluster.presentation.dto.response.ClusterResponse
 import com.duro.kukie.cluster.presentation.dto.response.EksClusterCandidateResponse
 import com.duro.kukie.global.security.AuthUser
@@ -25,6 +29,7 @@ import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.ModelAttribute
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -44,6 +49,7 @@ class AwsClusterController(
     private val registerEksClusterService: RegisterEksClusterService,
     private val connectAwsRoleService: ConnectAwsRoleService,
     private val getAwsAccessTemplateService: GetAwsAccessTemplateService,
+    private val issueAwsInstallCodeService: IssueAwsInstallCodeService,
 ) : AwsClusterControllerDocs {
 
     @PostMapping("/connections")
@@ -66,8 +72,9 @@ class AwsClusterController(
     override fun getAwsAccessTemplate(
         @AuthUser userId: UUID,
         @PathVariable connectionId: UUID,
+        @Valid @ModelAttribute options: AwsTemplateOptionsRequest,
     ): ResponseEntity<String> {
-        val file = getAwsAccessTemplateService(connectionId, userId)
+        val file = getAwsAccessTemplateService(connectionId, userId, options.toOptions())
         return ResponseEntity.ok()
             .contentType(YAML)
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.fileName).build().toString())
@@ -81,6 +88,15 @@ class AwsClusterController(
         @RequestBody @Valid request: ConnectAwsRoleRequest,
     ): ResponseEntity<AwsConnectionResponse> {
         return ResponseEntity.ok(connectAwsRoleService(request.toCommand(userId, connectionId)))
+    }
+
+    @PostMapping("/connections/{connectionId}/install-code")
+    override fun issueAwsInstallCode(
+        @AuthUser userId: UUID,
+        @PathVariable connectionId: UUID,
+        @RequestBody @Valid request: IssueAwsInstallCodeRequest,
+    ): ResponseEntity<AwsInstallCodeResponse> {
+        return ResponseEntity.ok(issueAwsInstallCodeService(request.toCommand(userId, connectionId)))
     }
 
     @DeleteMapping("/connections/{connectionId}")

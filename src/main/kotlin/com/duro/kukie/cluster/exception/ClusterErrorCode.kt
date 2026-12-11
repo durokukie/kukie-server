@@ -40,6 +40,14 @@ enum class ClusterErrorCode(
         "AWS 가 Kukie 의 OIDC 발급자나 토큰을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
     ),
     AWS_TEMPLATE_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "AWS 연결 템플릿을 아직 준비하지 못했습니다."),
+    AWS_INSTALL_CODE_NOT_FOUND(
+        HttpStatus.NOT_FOUND,
+        "연결 코드가 없거나 만료되었습니다. Kukie 화면에서 명령을 다시 만들어 주세요.",
+    ),
+    AWS_INSTALL_TOO_MANY_ATTEMPTS(
+        HttpStatus.TOO_MANY_REQUESTS,
+        "이 연결 코드로 너무 많이 시도했습니다. Kukie 화면에서 명령을 다시 만들어 주세요.",
+    ),
     EKS_CLUSTER_NOT_FOUND(HttpStatus.NOT_FOUND, "AWS 계정에서 그 EKS 클러스터를 찾을 수 없습니다."),
     EKS_CLUSTER_NOT_READY(HttpStatus.CONFLICT, "EKS 클러스터가 아직 준비되지 않았습니다. 잠시 뒤 다시 시도해 주세요."),
     EKS_ACCESS_ENTRY_DISABLED(

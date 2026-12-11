@@ -18,12 +18,15 @@ import com.duro.kukie.cluster.exception.EksNamespaceNotAllowedException
 import com.duro.kukie.cluster.exception.InvalidNamespaceException
 import com.duro.kukie.cluster.exception.NamespaceGrantPendingException
 import com.duro.kukie.cluster.exception.NamespaceNotFoundException
+import com.duro.kukie.cluster.presentation.dto.request.AwsTemplateOptionsRequest
 import com.duro.kukie.cluster.presentation.dto.request.ConnectAwsRoleRequest
 import com.duro.kukie.cluster.presentation.dto.request.GetEksCandidatesRequest
+import com.duro.kukie.cluster.presentation.dto.request.IssueAwsInstallCodeRequest
 import com.duro.kukie.cluster.presentation.dto.request.RegisterEksClusterRequest
 import com.duro.kukie.cluster.presentation.dto.request.StartAwsConnectionRequest
 import com.duro.kukie.cluster.presentation.dto.response.AwsConnectionResponse
 import com.duro.kukie.cluster.presentation.dto.response.AwsDisconnectionResponse
+import com.duro.kukie.cluster.presentation.dto.response.AwsInstallCodeResponse
 import com.duro.kukie.cluster.presentation.dto.response.ClusterResponse
 import com.duro.kukie.cluster.presentation.dto.response.EksClusterCandidateResponse
 import com.duro.kukie.global.docs.ApiErrorResponses
@@ -59,6 +62,8 @@ interface AwsClusterControllerDocs {
         summary = "AWS 연결 템플릿 내려받기",
         description = "고객 계정에 Kukie OIDC 공급자와 KukieAccess-<ExternalId> 역할을 만드는 CloudFormation 템플릿(v7)을 " +
             "YAML 파일로 줍니다. 발급자 주소(KukieIssuerUrl)·sub(KukieSubject)·ExternalId 를 이 연결의 값으로 채워 두었습니다. " +
+            "쿼리 파라미터 accessLevel(full·limited)을 주면 allowedNamespaces·gpuNodeControl·gpuClusterPattern 과 함께 " +
+            "AccessLevel·AllowedNamespaces·GpuNodeControl·GpuClusterPattern 기본값도 채워, 콘솔에서 다시 고르지 않게 합니다. " +
             "콘솔의 \"템플릿 파일 업로드\"로 올립니다. 연결을 끊을 때는 Kukie 에서 먼저 연결을 해제한 뒤(역할이 남아 있을 때 " +
             "access entry 를 지운다) 스택을 지웁니다. 서버에 템플릿이 없으면 503 입니다. 팀 관리자만 할 수 있습니다.",
     )
@@ -68,7 +73,17 @@ interface AwsClusterControllerDocs {
         AwsConnectionNotStartedException::class,
         AwsTemplateNotReadyException::class,
     )
-    fun getAwsAccessTemplate(userId: UUID, connectionId: UUID): ResponseEntity<String>
+    fun getAwsAccessTemplate(userId: UUID, connectionId: UUID, options: AwsTemplateOptionsRequest): ResponseEntity<String>
+
+    @Operation(
+        summary = "CloudShell 한 줄 연결 명령 만들기",
+        description = "고른 권한 레벨·네임스페이스·GPU 값을 담은 1회용 연결 코드(1시간)를 만들고, 고객이 AWS CloudShell 에 붙여 넣을 " +
+            "한 줄 명령(command)을 줍니다. 명령은 값을 모두 채운 템플릿을 받아 `aws cloudformation deploy` 로 스택을 만들거나 고친 뒤, " +
+            "자기 계정 번호를 공개 API(/aws/install/{code}/complete)로 알려 역할 ARN 붙여 넣기와 같은 연결을 마칩니다. " +
+            "화면은 연결 목록을 다시 읽어 연결됐는지 봅니다. 같은 연결에 다시 만들면 앞 코드는 못 씁니다. 팀 관리자만 할 수 있습니다.",
+    )
+    @ApiErrorResponses(NotTeamMemberException::class, NotTeamAdminException::class, AwsConnectionNotStartedException::class)
+    fun issueAwsInstallCode(userId: UUID, connectionId: UUID, request: IssueAwsInstallCodeRequest): ResponseEntity<AwsInstallCodeResponse>
 
     @Operation(
         summary = "역할 ARN 으로 AWS 계정 연결",

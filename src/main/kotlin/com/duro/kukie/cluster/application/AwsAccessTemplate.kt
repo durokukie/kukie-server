@@ -6,16 +6,23 @@ package com.duro.kukie.cluster.application
  * `Default:` 줄만 바꾸거나(없으면 `Type:` 줄 뒤에) 넣는다. 나머지 글자는 그대로다.
  *
  * 템플릿 쪽 약속: 파라미터는 두 칸, 그 속성은 네 칸 들여쓰기이고 이름은 [ISSUER_URL]·[SUBJECT]·[EXTERNAL_ID] 다.
+ * 고객이 고른 값(권한 레벨·네임스페이스·GPU)은 [ACCESS_LEVEL]·[ALLOWED_NAMESPACES]·[GPU_NODE_CONTROL]·[GPU_CLUSTER_PATTERN] 이다.
  */
 object AwsAccessTemplate {
 
     const val ISSUER_URL = "KukieIssuerUrl"
     const val SUBJECT = "KukieSubject"
     const val EXTERNAL_ID = "ExternalId"
+    const val ACCESS_LEVEL = "AccessLevel"
+    const val ALLOWED_NAMESPACES = "AllowedNamespaces"
+    const val GPU_NODE_CONTROL = "GpuNodeControl"
+    const val GPU_CLUSTER_PATTERN = "GpuClusterPattern"
 
     private val PARAMETER = Regex("^  ([A-Za-z0-9]+):\\s*(#.*)?$")
     private val PROPERTY = Regex("^    ([A-Za-z]+):.*$")
-    private val SAFE_VALUE = Regex("^[A-Za-z0-9:/._-]+$")
+    // 큰따옴표 안에 넣으므로 " 와 \ 와 줄바꿈만 막으면 되지만, 템플릿 값에 필요한 글자만 받는다.
+    // * 와 ? 는 AllowedNamespaces·GpuClusterPattern 패턴에 쓰이고, 빈 값은 GpuClusterPattern 의 "적지 않음"이다
+    private val SAFE_VALUE = Regex("^[A-Za-z0-9:/._*?-]*$")
 
     /** 파라미터가 템플릿에 없거나 값에 YAML 을 깰 글자가 있으면 IllegalArgumentException. */
     fun fill(template: String, defaults: Map<String, String>): String {
