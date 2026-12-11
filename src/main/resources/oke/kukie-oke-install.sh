@@ -34,6 +34,19 @@ done
 umask 077
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
+
+# Kukie 에 JSON 을 보낸다. OCI Cloud Shell 의 curl 은 오래돼 --fail-with-body 가 없어, 상태 코드를 직접 보고 503 이면 다시 보낸다.
+# 본문(비밀값 포함)은 표준 입력으로만 넘긴다. $1 = 주소, $2 = 최대 시도 횟수
+post_json() {
+  local body attempt=1 code
+  body=$(cat)
+  while :; do
+    code=$(printf '%s' "$body" | curl -sS -o "$WORK/response" -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @- "$1") || code=000
+    if [ "${code:0:1}" = 2 ]; then cat "$WORK/response"; return 0; fi
+    if [ "$code" = 503 ] && [ "$attempt" -lt "$2" ]; then attempt=$((attempt + 1)); sleep 5; continue; fi
+    cat "$WORK/response" 2>/dev/null; return 1
+  done
+}
 # 지금 셸의 ~/.kube/config 는 건드리지 않는다
 export KUBECONFIG="$WORK/oci-kubeconfig"
 
@@ -261,7 +274,7 @@ say "권한을 확인했습니다. Kukie 에 등록하는 중입니다…"
 # 토큰이 명령 줄(ps)에 보이지 않게 본문은 표준 입력으로 보낸다
 if ! result=$(jq -n --rawfile kubeconfig "$KUKIE_KUBECONFIG" --arg clusterName "$CLUSTER_NAME" \
   '{kubeconfig: $kubeconfig, clusterName: $clusterName}' |
-  curl -sS --fail-with-body -H 'Content-Type: application/json' --data-binary @- "$KUKIE_INSTALL_URL/complete"); then
+  post_json "$KUKIE_INSTALL_URL/complete" 1); then
   printf '%s\n' "${result:-Kukie: 등록 요청이 실패했습니다. 같은 명령을 다시 붙여 넣어 주세요.}" >&2
   exit 1
 fi
