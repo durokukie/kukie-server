@@ -1,6 +1,6 @@
 package com.duro.kukie.cluster
 
-import com.duro.kukie.cluster.application.AwsInstallCodes
+import com.duro.kukie.cluster.application.InstallCodes
 import com.duro.kukie.cluster.application.EksCredential
 import com.duro.kukie.cluster.application.port.out.AwsTarget
 import com.duro.kukie.cluster.application.port.out.CredentialCipher
@@ -97,7 +97,7 @@ class AwsInstallIntegrationTest : IntegrationTest() {
         (expiresAt.epochSecond - before.epochSecond) shouldBeLessThanOrEqual 3610
         // 저장소에는 코드 원문이 없고 해시만 1시간 동안 있다
         redis.hasKey("aws-install-code:${issued.code}") shouldBe false
-        val ttl = redis.getExpire("aws-install-code:${AwsInstallCodes.hash(issued.code)}")
+        val ttl = redis.getExpire("aws-install-code:${InstallCodes.hash(issued.code)}")
         ttl shouldBeGreaterThan 3500
         ttl shouldBeLessThanOrEqual 3600
     }
@@ -194,9 +194,9 @@ class AwsInstallIntegrationTest : IntegrationTest() {
         val connection = awsConnectionRepository.save(AwsConnection(teamId = teamId, createdBy = admin.user.id))
         val code = issue(admin.accessToken, connection.id, mapOf("accessLevel" to "full")).issued().code
         // 만료와 같다
-        redis.delete("aws-install-code:${AwsInstallCodes.hash(code)}")
+        redis.delete("aws-install-code:${InstallCodes.hash(code)}")
 
-        for (wrong in listOf(code, AwsInstallCodes.newCode(), "short", "x".repeat(43) + "/")) {
+        for (wrong in listOf(code, InstallCodes.newCode(), "short", "x".repeat(43) + "/")) {
             // when & then
             mockMvc.get("/aws/install/$wrong/template").andExpect {
                 status { isNotFound() }
@@ -371,7 +371,7 @@ class AwsInstallIntegrationTest : IntegrationTest() {
         val teamId = savedTeam(admin.user.id to TeamRole.ADMIN)
         val connection = awsConnectionRepository.save(AwsConnection(teamId = teamId, createdBy = admin.user.id))
         val code = issue(admin.accessToken, connection.id, mapOf("accessLevel" to "full")).issued().code
-        redis.opsForValue().set("aws-install-code:attempts:${AwsInstallCodes.hash(code)}", AwsInstallCodes.MAX_ATTEMPTS.toString())
+        redis.opsForValue().set("aws-install-code:attempts:${InstallCodes.hash(code)}", InstallCodes.MAX_ATTEMPTS.toString())
 
         // when & then
         complete(code).andExpect {

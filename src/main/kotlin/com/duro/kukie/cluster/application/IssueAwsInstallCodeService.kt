@@ -27,18 +27,18 @@ class IssueAwsInstallCodeService(
 
     operator fun invoke(command: IssueAwsInstallCodeCommand): AwsInstallCodeResponse {
         val connection = clusterPermission.requireWritableAwsConnection(command.connectionId, command.userId)
-        val code = AwsInstallCodes.newCode()
+        val code = InstallCodes.newCode()
         awsInstallCodeRepository.replace(
-            AwsInstallCodes.hash(code),
+            InstallCodes.hash(code),
             AwsInstallTicket(connectionId = connection.id, issuedBy = command.userId, options = command.options),
-            AwsInstallCodes.TTL,
+            InstallCodes.TTL,
         )
         val stackName = clusterAwsProperties.stackNameFor(connection.externalId)
         val region = clusterAwsProperties.consoleRegion
         return AwsInstallCodeResponse(
             code = code,
             command = shellCommand(code, stackName, region),
-            expiresAt = Instant.now(clock).plus(AwsInstallCodes.TTL),
+            expiresAt = Instant.now(clock).plus(InstallCodes.TTL),
             cloudShellUrl = "https://$region.console.aws.amazon.com/cloudshell/home?region=$region",
             stackName = stackName,
         )
