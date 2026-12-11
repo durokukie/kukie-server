@@ -38,7 +38,20 @@ jobs:
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
       - run: ./gradlew bootJar
-      - name: docker build
-        run: docker build -t kukie-server:ci .
-      - name: 이미지 안에 app.jar 가 있고 비루트(kukie)로 돈다
-        run: docker run --rm --entrypoint sh kukie-server:ci -c 'ls -la /app/app.jar && test "$(id -un)" = kukie'
+      # gradle.yaml image 잡과 같이 amd64 · arm64 두 아키텍처를 굽는다. arm64 는 QEMU 로 돈다
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - name: docker build (amd64 · arm64)
+        run: |
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" --provenance=false --load -t "kukie-server:ci-$arch" .
+          done
+      - name: 이미지 안에 app.jar 가 있고 비루트(kukie)로 돈다 — 아키텍처마다
+        run: |
+          for arch in amd64 arm64; do
+            docker run --rm --platform "linux/$arch" --entrypoint sh "kukie-server:ci-$arch" \
+              -c 'ls -la /app/app.jar && test "$(id -un)" = kukie && test "$(uname -m)" = "$1" && java -version' sh \
+              "$( [ "$arch" = amd64 ] && echo x86_64 || echo aarch64 )"
+          done
