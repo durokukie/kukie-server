@@ -1,10 +1,13 @@
 package com.duro.kukie.cluster.presentation
 
+import com.duro.kukie.cluster.application.ConnectAwsRoleService
 import com.duro.kukie.cluster.application.DisconnectAwsConnectionService
+import com.duro.kukie.cluster.application.GetAwsAccessTemplateService
 import com.duro.kukie.cluster.application.GetAwsConnectionsService
 import com.duro.kukie.cluster.application.GetEksCandidatesService
 import com.duro.kukie.cluster.application.RegisterEksClusterService
 import com.duro.kukie.cluster.application.StartAwsConnectionService
+import com.duro.kukie.cluster.presentation.dto.request.ConnectAwsRoleRequest
 import com.duro.kukie.cluster.presentation.dto.request.GetEksCandidatesRequest
 import com.duro.kukie.cluster.presentation.dto.request.RegisterEksClusterRequest
 import com.duro.kukie.cluster.presentation.dto.request.StartAwsConnectionRequest
@@ -15,7 +18,10 @@ import com.duro.kukie.cluster.presentation.dto.response.EksClusterCandidateRespo
 import com.duro.kukie.global.security.AuthUser
 import com.duro.kukie.global.security.Authenticated
 import jakarta.validation.Valid
+import org.springframework.http.ContentDisposition
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -36,6 +42,8 @@ class AwsClusterController(
     private val disconnectAwsConnectionService: DisconnectAwsConnectionService,
     private val getEksCandidatesService: GetEksCandidatesService,
     private val registerEksClusterService: RegisterEksClusterService,
+    private val connectAwsRoleService: ConnectAwsRoleService,
+    private val getAwsAccessTemplateService: GetAwsAccessTemplateService,
 ) : AwsClusterControllerDocs {
 
     @PostMapping("/connections")
@@ -52,6 +60,27 @@ class AwsClusterController(
         @RequestParam teamId: UUID,
     ): ResponseEntity<List<AwsConnectionResponse>> {
         return ResponseEntity.ok(getAwsConnectionsService(teamId, userId))
+    }
+
+    @GetMapping("/connections/{connectionId}/template")
+    override fun getAwsAccessTemplate(
+        @AuthUser userId: UUID,
+        @PathVariable connectionId: UUID,
+    ): ResponseEntity<String> {
+        val file = getAwsAccessTemplateService(connectionId, userId)
+        return ResponseEntity.ok()
+            .contentType(YAML)
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.fileName).build().toString())
+            .body(file.body)
+    }
+
+    @PostMapping("/connections/{connectionId}/role")
+    override fun connectAwsRole(
+        @AuthUser userId: UUID,
+        @PathVariable connectionId: UUID,
+        @RequestBody @Valid request: ConnectAwsRoleRequest,
+    ): ResponseEntity<AwsConnectionResponse> {
+        return ResponseEntity.ok(connectAwsRoleService(request.toCommand(userId, connectionId)))
     }
 
     @DeleteMapping("/connections/{connectionId}")
@@ -76,5 +105,9 @@ class AwsClusterController(
         @RequestBody @Valid request: RegisterEksClusterRequest,
     ): ResponseEntity<ClusterResponse> {
         return ResponseEntity.status(HttpStatus.CREATED).body(registerEksClusterService(request.toCommand(userId)))
+    }
+
+    companion object {
+        private val YAML = MediaType("application", "yaml", Charsets.UTF_8)
     }
 }

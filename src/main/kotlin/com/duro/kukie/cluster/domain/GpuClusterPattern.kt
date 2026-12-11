@@ -6,11 +6,11 @@ object GpuClusterPattern {
     private const val ANY = '*'
     private const val ONE = '?'
 
-    // 템플릿의 AllowedPattern·MaxLength 와 같다. 스택 알림은 누구나 보낼 수 있어 다시 거른다
+    // 템플릿의 AllowedPattern·MaxLength 와 같다. 고객이 붙여 넣은 값이라 다시 거른다
     private val ALLOWED = Regex("^[-_*?0-9A-Za-z]{1,100}$")
 
-    /** 스택 알림 값. 없거나 비었거나 규칙에 맞지 않으면 null. */
-    fun ofNotice(value: String?): String? = value?.takeIf(ALLOWED::matches)
+    /** 고객이 알려 준 GpuClusterPattern. 없거나 비었거나 규칙에 맞지 않으면 null. */
+    fun parse(value: String?): String? = value?.takeIf(ALLOWED::matches)
 
     /** 정규식으로 바꾸면 * 가 많은 패턴에서 되돌아가기가 터지므로 직접 맞춘다. */
     fun matches(pattern: String, clusterName: String): Boolean {

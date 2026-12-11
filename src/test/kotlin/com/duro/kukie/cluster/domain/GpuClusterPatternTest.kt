@@ -83,17 +83,17 @@ class GpuClusterPatternTest {
     }
 
     @Test
-    fun `스택 알림 값은 템플릿 규칙에 맞을 때만 받는다`() {
-        GpuClusterPattern.ofNotice("kukie-*_?1") shouldBe "kukie-*_?1"
-        GpuClusterPattern.ofNotice("a".repeat(100)) shouldBe "a".repeat(100)
+    fun `고객이 알려 준 값은 템플릿 규칙에 맞을 때만 받는다`() {
+        GpuClusterPattern.parse("kukie-*_?1") shouldBe "kukie-*_?1"
+        GpuClusterPattern.parse("a".repeat(100)) shouldBe "a".repeat(100)
     }
 
     @Test
     fun `스택 알림 값이 없거나 비었거나 규칙 밖이면 없는 값이다`() {
-        GpuClusterPattern.ofNotice(null).shouldBeNull()
-        GpuClusterPattern.ofNotice("").shouldBeNull()
-        GpuClusterPattern.ofNotice("a/b").shouldBeNull()
-        GpuClusterPattern.ofNotice("\$pattern").shouldBeNull()
-        GpuClusterPattern.ofNotice("a".repeat(101)).shouldBeNull()
+        GpuClusterPattern.parse(null).shouldBeNull()
+        GpuClusterPattern.parse("").shouldBeNull()
+        GpuClusterPattern.parse("a/b").shouldBeNull()
+        GpuClusterPattern.parse("\$pattern").shouldBeNull()
+        GpuClusterPattern.parse("a".repeat(101)).shouldBeNull()
     }
 }

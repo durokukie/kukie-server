@@ -7,7 +7,7 @@ import com.duro.kukie.cluster.presentation.dto.response.AwsConnectionResponse
 import com.duro.kukie.global.config.properties.ClusterAwsProperties
 import org.springframework.stereotype.Service
 
-/** AWS 계정 하나를 더 연결할 링크를 준다. 아직 스택 알림을 받지 못한 연결이 있으면 그 연결을 다시 준다. */
+/** AWS 계정 하나를 더 연결할 링크를 준다. 아직 역할 ARN 을 받지 못한 연결이 있으면 그 연결을 다시 준다. */
 @Service
 class StartAwsConnectionService(
     private val awsConnectionRepository: AwsConnectionRepository,

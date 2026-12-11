@@ -10,6 +10,7 @@ import com.duro.kukie.cluster.application.port.out.NamespaceStatus
 import com.duro.kukie.cluster.application.port.out.ServedModelManifest
 import com.duro.kukie.cluster.application.port.out.ServedModelState
 import com.duro.kukie.cluster.domain.AccessLevel
+import com.duro.kukie.cluster.exception.AwsOidcUnreachableException
 import com.duro.kukie.cluster.exception.AwsRoleNotAssumableException
 import com.duro.kukie.cluster.exception.GpuAddonNotInstalledException
 import com.duro.kukie.cluster.exception.GpuClusterApiFailedException
@@ -67,8 +68,8 @@ import software.amazon.awssdk.services.eks.model.ResourceNotFoundException
 import software.amazon.awssdk.services.eks.model.UpdateNodegroupConfigRequest
 import software.amazon.awssdk.services.eks.model.UpdateNodegroupConfigResponse
 import software.amazon.awssdk.services.sts.StsClient
-import software.amazon.awssdk.services.sts.model.AssumeRoleRequest
-import software.amazon.awssdk.services.sts.model.AssumeRoleResponse
+import software.amazon.awssdk.services.sts.model.AssumeRoleWithWebIdentityRequest
+import software.amazon.awssdk.services.sts.model.AssumeRoleWithWebIdentityResponse
 import software.amazon.awssdk.services.sts.model.Credentials
 import software.amazon.awssdk.services.sts.model.StsException
 import tools.jackson.databind.json.JsonMapper
@@ -81,7 +82,7 @@ import java.time.temporal.ChronoUnit
 class AwsEksAccessGatewayTest {
 
     private val sts = FakeStsClient()
-    private val gateway = AwsEksAccessGateway(sts, ClusterAwsProperties())
+    private val gateway = AwsEksAccessGateway(sts, ClusterAwsProperties()) { "web-identity-token" }
     private val target = AwsTarget(accountId = "123456789012", externalId = "kukie-0123456789abcdef")
     private var kubernetes: HttpServer? = null
 
@@ -203,6 +204,52 @@ class AwsEksAccessGatewayTest {
         shouldThrow<GpuClusterApiFailedException> { gateway.listNodegroupStates(target, "ap-northeast-2", "demo") }
         shouldThrow<GpuClusterApiFailedException> { gateway.describeNodegroupState(target, "ap-northeast-2", "demo", "gpu") }
         shouldThrow<GpuClusterApiFailedException> { gateway.updateNodegroupDesired(target, "ap-northeast-2", "demo", GPU_NODE_GROUP, 2) }
+    }
+
+    @Test
+    fun `고객 역할을 Kukie OIDC 토큰으로 맡는다`() {
+        // when
+        gateway.verify(target)
+
+        // then
+        sts.requests.single().run {
+            roleArn() shouldBe "arn:aws:iam::123456789012:role/KukieAccess-kukie-0123456789abcdef"
+            webIdentityToken() shouldBe "web-identity-token"
+            roleSessionName() shouldBe "kukie-0123456789abcdef"
+            durationSeconds() shouldBe 900
+        }
+    }
+
+    @Test
+    fun `고객 계정에 OIDC 공급자가 없거나 신뢰 조건이 맞지 않으면 역할을 맡을 수 없다`() {
+        for (code in listOf("InvalidIdentityToken", "IDPRejectedClaim")) {
+            // given
+            sts.failure = stsException(400, code)
+
+            // when & then
+            shouldThrow<AwsRoleNotAssumableException> { gateway.verify(target) }
+            gateway.roleExists(target) shouldBe false
+        }
+    }
+
+    @Test
+    fun `AWS 가 OIDC 발급자를 읽지 못하면 역할이 없다고 하지 않는다`() {
+        // given
+        sts.failure = stsException(400, "IDPCommunicationError")
+
+        // when & then
+        shouldThrow<AwsOidcUnreachableException> { gateway.verify(target) }
+        shouldThrow<AwsOidcUnreachableException> { gateway.roleExists(target) }
+    }
+
+    @Test
+    fun `토큰을 만들 연결이 없으면 STS 를 부르지 않고 역할을 맡을 수 없다고 알린다`() {
+        // given
+        val orphan = AwsEksAccessGateway(sts, ClusterAwsProperties()) { throw AwsRoleNotAssumableException() }
+
+        // when & then
+        shouldThrow<AwsRoleNotAssumableException> { orphan.verify(target) }
+        sts.calls shouldBe 0
     }
 
     @Test
@@ -1555,11 +1602,13 @@ class AwsEksAccessGatewayTest {
     private class FakeStsClient : StsClient {
         var calls = 0
         var failure: RuntimeException? = null
+        val requests = mutableListOf<AssumeRoleWithWebIdentityRequest>()
 
-        override fun assumeRole(request: AssumeRoleRequest): AssumeRoleResponse {
+        override fun assumeRoleWithWebIdentity(request: AssumeRoleWithWebIdentityRequest): AssumeRoleWithWebIdentityResponse {
             calls++
+            requests += request
             failure?.let { throw it }
-            return AssumeRoleResponse.builder()
+            return AssumeRoleWithWebIdentityResponse.builder()
                 .credentials(
                     Credentials.builder()
                         .accessKeyId("AKIDEXAMPLE")

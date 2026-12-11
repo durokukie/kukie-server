@@ -27,6 +27,19 @@ enum class ClusterErrorCode(
         HttpStatus.BAD_REQUEST,
         "AWS 계정의 KukieAccess 역할을 맡을 수 없습니다. 계정 ID 와 CloudFormation 스택이 만들어졌는지 확인해 주세요.",
     ),
+    AWS_ROLE_ARN_MISMATCH(
+        HttpStatus.BAD_REQUEST,
+        "이 연결의 역할 ARN 이 아닙니다. Kukie 가 내려준 템플릿으로 만든 스택의 출력 RoleArn 을 그대로 붙여 넣어 주세요.",
+    ),
+    AWS_ACCOUNT_ALREADY_CONNECTED(
+        HttpStatus.CONFLICT,
+        "이 AWS 계정은 팀의 다른 연결로 이미 연결되어 있습니다. 새로 만든 스택을 지우고 기존 연결을 써 주세요.",
+    ),
+    AWS_OIDC_UNREACHABLE(
+        HttpStatus.BAD_GATEWAY,
+        "AWS 가 Kukie 의 OIDC 발급자 주소를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
+    ),
+    AWS_TEMPLATE_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "AWS 연결 템플릿을 아직 준비하지 못했습니다."),
     EKS_CLUSTER_NOT_FOUND(HttpStatus.NOT_FOUND, "AWS 계정에서 그 EKS 클러스터를 찾을 수 없습니다."),
     EKS_CLUSTER_NOT_READY(HttpStatus.CONFLICT, "EKS 클러스터가 아직 준비되지 않았습니다. 잠시 뒤 다시 시도해 주세요."),
     EKS_ACCESS_ENTRY_DISABLED(

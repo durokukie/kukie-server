@@ -77,7 +77,7 @@ class AwsClusterIntegrationTest : IntegrationTest() {
     // ── AWS 연결 시작 ────────────────────────────────────────────
 
     @Test
-    fun `관리자가 AWS 연결을 시작하면 ExternalId 와 CloudFormation 빠른 생성 링크를 준다`() {
+    fun `관리자가 AWS 연결을 시작하면 ExternalId 와 템플릿 받는 경로를 준다`() {
         // given
         val admin = loggedInUser()
         val teamId = savedTeam(admin.user.id to TeamRole.ADMIN)
@@ -89,25 +89,24 @@ class AwsClusterIntegrationTest : IntegrationTest() {
             content = StartAwsConnectionRequest(teamId).toJson()
         }.andExpect {
             status { isOk() }
-            jsonPath("$.templateUrl") { value(TEMPLATE_URL) }
+            jsonPath("$.createStackUrl") {
+                value("https://ap-northeast-2.console.aws.amazon.com/cloudformation/home?region=ap-northeast-2#/stacks/create")
+            }
         }.andReturn().response.contentAsString
 
         // then
         val externalId = JsonPath.read<String>(response, "$.externalId")
         externalId shouldMatch Regex("kukie-[0-9a-f]{16}")
         JsonPath.read<String>(response, "$.stackName") shouldBe "kukie-access-$externalId"
-        JsonPath.read<String>(response, "$.quickCreateUrl") shouldBe
-            "https://console.aws.amazon.com/cloudformation/home?region=ap-northeast-2#/stacks/quickcreate" +
-            "?templateURL=https%3A%2F%2Fkukie-templates-320343233643-ap-northeast-2.s3.ap-northeast-2.amazonaws.com" +
-            "%2Fkukie-access%2Fv5.yaml&stackName=kukie-access-$externalId&param_ExternalId=$externalId"
         val stored = awsConnectionRepository.findByExternalId(externalId)!!
+        JsonPath.read<String>(response, "$.templatePath") shouldBe "/clusters/aws/connections/${stored.id}/template"
         stored.id.toString() shouldBe JsonPath.read(response, "$.id")
         stored.teamId shouldBe teamId
         stored.createdBy shouldBe admin.user.id
     }
 
     @Test
-    fun `스택 알림을 받기 전에 다시 시작하면 같은 연결을 준다`() {
+    fun `역할 ARN 을 받기 전에 다시 시작하면 같은 연결을 준다`() {
         // given
         val admin = loggedInUser()
         val teamId = savedTeam(admin.user.id to TeamRole.ADMIN)
@@ -205,7 +204,7 @@ class AwsClusterIntegrationTest : IntegrationTest() {
             jsonPath("$[1].accountId") { value(OTHER_ACCOUNT_ID) }
             jsonPath("$[2].externalId") { value(pending) }
             jsonPath("$[2].accountId") { value(null) }
-            jsonPath("$[2].quickCreateUrl") { value(containsString("param_ExternalId=$pending")) }
+            jsonPath("$[2].templatePath") { value("/clusters/aws/connections/${idOf(pending)}/template") }
         }
     }
 
@@ -1502,7 +1501,7 @@ class AwsClusterIntegrationTest : IntegrationTest() {
         }.andExpect { status { isOk() } }
     }
 
-    /** 스택 알림을 확인한 것처럼 계정을 채운다. */
+    /** 역할 ARN 으로 연결한 것처럼 계정을 채운다. */
     private fun connect(
         externalId: String,
         stackId: String?,
@@ -1561,7 +1560,5 @@ class AwsClusterIntegrationTest : IntegrationTest() {
     companion object {
         private const val ACCOUNT_ID = "123456789012"
         private const val OTHER_ACCOUNT_ID = "210987654321"
-        private const val TEMPLATE_URL =
-            "https://kukie-templates-320343233643-ap-northeast-2.s3.ap-northeast-2.amazonaws.com/kukie-access/v5.yaml"
     }
 }

@@ -1,0 +1,31 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: 시험용 v7 템플릿 (서버 테스트 전용)
+
+Parameters:
+  ExternalId:
+    Type: String
+    AllowedPattern: "^kukie-[a-z0-9]{8,40}$"
+    Description: Kukie가 팀마다 만든 값입니다. 바꾸지 마세요.
+  KukieIssuerUrl:
+    Type: String
+    Default: "https://example.invalid/oidc/placeholder"
+    Description: >-
+      Kukie OIDC 발급자 주소
+  # sub 조건
+  KukieSubject:
+    Type: String
+  AccessLevel:
+    Type: String
+    Default: "full"
+    AllowedValues: ["full", "limited"]
+
+Resources:
+  KukieOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: !Ref KukieIssuerUrl
+      ClientIdList: [sts.amazonaws.com]
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt KukieAccessRole.Arn

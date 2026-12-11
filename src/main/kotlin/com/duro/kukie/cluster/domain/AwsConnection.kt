@@ -37,7 +37,7 @@ class AwsConnection(
     var createdBy = createdBy
         protected set
 
-    /** 템플릿 v2 스택이 알려 주고 서버가 역할을 맡아 확인한 계정. v1 로 연결했거나 아직 알림이 없으면 null. */
+    /** 붙여 넣은 역할 ARN 의 계정. 서버가 역할을 맡아 확인했다. 아직 연결 전이거나 해제했으면 null. */
     @Column(name = "account_id", length = 12)
     var accountId: String? = null
         protected set
@@ -66,17 +66,17 @@ class AwsConnection(
     var lastStackDeletedAt: LocalDateTime? = null
         protected set
 
-    /** 스택 알림이 알려 준 권한 레벨. 알림이 없었거나 v1~v4 스택이면 LIMITED. */
+    /** 역할 ARN 과 함께 받은 권한 레벨. 연결 전이면 LIMITED. */
     @Column(name = "access_level", nullable = false, length = 20)
     var accessLevel = AccessLevel.LIMITED
         protected set
 
-    /** 스택 알림이 알려 준 GpuNodeControl. 알림이 없었거나 v5 이하 스택이면 false. */
+    /** 역할 ARN 과 함께 받은 GpuNodeControl. 연결 전이면 false. */
     @Column(name = "gpu_node_control", nullable = false)
     var gpuNodeControl = false
         protected set
 
-    /** 스택 알림이 알려 준 GpuClusterPattern. 없거나 잘못된 값이면 null 이고 어느 클러스터에도 맞지 않는다. */
+    /** 역할 ARN 과 함께 받은 GpuClusterPattern. 없거나 잘못된 값이면 null 이고 어느 클러스터에도 맞지 않는다. */
     @Column(name = "gpu_cluster_pattern", length = 100)
     var gpuClusterPattern: String? = null
         protected set

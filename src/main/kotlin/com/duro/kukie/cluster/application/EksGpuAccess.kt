@@ -17,7 +17,7 @@ class EksGpuAccess(
     private val awsConnectionRepository: AwsConnectionRepository,
 ) {
 
-    /** 클러스터를 등록한 연결을 스택 알림 값으로 읽는다. 해제했거나 다른 계정으로 바뀐 연결이면 어떤 쓰기도 허용하지 않는다. */
+    /** 클러스터를 등록한 연결의 GPU 값(역할 ARN 과 함께 받은 값)을 읽는다. 해제했거나 다른 계정으로 바뀐 연결이면 어떤 쓰기도 허용하지 않는다. */
     fun of(cluster: Cluster): GpuAccess {
         if (cluster.provider != ClusterProvider.EKS) throw GpuNotSupportedException()
 
