@@ -217,6 +217,9 @@ class HttpOciAccessGatewayTest {
             }
             val parts = path.split('/')
             when {
+                // 실제 OCI 처럼 JSON 만 받겠다는 요청은 406 으로 거절한다(kubeconfig 는 YAML 이다)
+                path.startsWith("/ce/") && path.endsWith("/kubeconfig/content") &&
+                    exchange.requestHeaders.getFirst("Accept") == "application/json" -> reply(exchange, 406, """{"code":"NotAcceptable"}""")
                 path.startsWith("/ce/") && path.endsWith("/kubeconfig/content") -> {
                     kubeconfigBodies += String(body)
                     reply(
