@@ -115,7 +115,8 @@ class HttpOciAccessGateway(
         if (cluster.path("lifecycleState").str() != ACTIVE) throw OkeClusterNotReadyException()
         val endpointKind = if (cluster.path("endpoints").path("publicEndpoint").str().isNotEmpty()) "PUBLIC_ENDPOINT" else "PRIVATE_ENDPOINT"
         val body = json.writeValueAsBytes(mapOf("tokenVersion" to "2.0.0", "endpoint" to endpointKind))
-        val kubeconfig = call(session, "POST", URI("$base/20180222/clusters/${encode(clusterId)}/kubeconfig/content"), body).body()
+        // kubeconfig 는 JSON 이 아니라 YAML 로 온다. Accept 를 application/json 으로 두면 OCI 가 406 을 준다(2026-12-12 실제 계정에서 확인)
+        val kubeconfig = call(session, "POST", URI("$base/20180222/clusters/${encode(clusterId)}/kubeconfig/content"), body, accept = "*/*").body()
         val (server, caData) = serverAndCa(kubeconfig)
         OkeClusterEndpoint(name = cluster.path("name").str(), apiServer = server, caData = caData)
     }
@@ -240,9 +241,9 @@ class HttpOciAccessGateway(
         return items
     }
 
-    private fun call(session: Session, method: String, uri: URI, body: ByteArray? = null): HttpResponse<String> {
+    private fun call(session: Session, method: String, uri: URI, body: ByteArray? = null, accept: String = "application/json"): HttpResponse<String> {
         val headers = OciRequestSigner.sign(session.token, session.keyPair.private, method, uri, Instant.now(clock), body)
-        val builder = HttpRequest.newBuilder(uri).timeout(READ_TIMEOUT).header("Accept", "application/json")
+        val builder = HttpRequest.newBuilder(uri).timeout(READ_TIMEOUT).header("Accept", accept)
         headers.forEach { (name, value) -> builder.header(name, value) }
         builder.method(method, body?.let { HttpRequest.BodyPublishers.ofByteArray(it) } ?: HttpRequest.BodyPublishers.noBody())
         val response = send(builder.build())
